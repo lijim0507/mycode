@@ -76,6 +76,17 @@ int fct_init(void);
 int fct_deinit(void);
 
 /**
+ * @brief  设置本轮测试使用的 FCT 型号
+ *
+ * @param  model_type FCT 型号，1~255；0 保留为未知
+ * @return 0: 成功, -1: 模块未初始化, -2: 参数错误, -3: 测试进行中
+ * @note   默认型号由 fct_config.h 的 FCT_MODEL_TYPE 决定。
+ *         协议要求一次测试内 fctType 不变，因此只允许在 START 之前切换；
+ *         切换只影响后续报文，不改变 seq 计数。
+ */
+int fct_set_model_type(uint8_t model_type);
+
+/**
  * @brief  开始一轮测试，发送 START
  *
  * START 自身使用 seq=0 并重置本轮序号，之后每条报文 seq 加一。

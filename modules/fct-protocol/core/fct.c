@@ -44,6 +44,7 @@ static const fct_port_driver_t *g_driver;
 static bool                     g_initialized;
 static fct_state_t              g_state;
 static uint32_t                 g_seq;
+static uint8_t                  g_model_type;
 static uint8_t                  g_tx_buf[FCT_TX_BUF_SIZE];
 
 static const char *const g_log_level_name[] =
@@ -101,6 +102,7 @@ int fct_init(void)
     g_driver      = driver;
     g_seq         = 0;
     g_state       = FCT_STATE_IDLE;
+    g_model_type  = (uint8_t)FCT_MODEL_TYPE;
     g_initialized = true;
 
     return 0;
@@ -127,8 +129,38 @@ int fct_deinit(void)
     g_driver      = NULL;
     g_seq         = 0;
     g_state       = FCT_STATE_IDLE;
+    g_model_type  = (uint8_t)FCT_MODEL_TYPE;
     g_initialized = false;
 
+    return 0;
+}
+
+/**
+ * @brief  设置本轮测试使用的 FCT 型号
+ *
+ * @param  model_type FCT 型号，1~255
+ * @return 0: 成功, -1: 模块未初始化, -2: 参数错误, -3: 测试进行中
+ * @note   协议要求一次测试内 fctType 不变，只在 IDLE 允许切换。
+ */
+int fct_set_model_type(uint8_t model_type)
+{
+    if (!g_initialized)
+    {
+        return -1;
+    }
+
+    /* 0 保留给未知型号 */
+    if (model_type == 0U)
+    {
+        return -2;
+    }
+
+    if (g_state != FCT_STATE_IDLE)
+    {
+        return -3;
+    }
+
+    g_model_type = model_type;
     return 0;
 }
 
@@ -346,15 +378,15 @@ static int fct_send_frame(const char *type, const char *payload)
     if (payload != NULL)
     {
         len = snprintf((char *)g_tx_buf, FCT_TX_BUF_SIZE,
-                       "#FCT,1,%u,%lu,%s,%s\r\n",
-                       (unsigned int)FCT_MODEL_TYPE,
+                       "#FCT,%u,1,%lu,%s,%s\r\n",
+                       (unsigned int)g_model_type,
                        (unsigned long)g_seq, type, payload);
     }
     else
     {
         len = snprintf((char *)g_tx_buf, FCT_TX_BUF_SIZE,
-                       "#FCT,1,%u,%lu,%s\r\n",
-                       (unsigned int)FCT_MODEL_TYPE,
+                       "#FCT,%u,1,%lu,%s\r\n",
+                       (unsigned int)g_model_type,
                        (unsigned long)g_seq, type);
     }
 
