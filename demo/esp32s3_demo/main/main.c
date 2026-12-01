@@ -3,8 +3,7 @@
 /****************************************************************************/
 #include "esp_log.h"
 
-/* BLE 暂不参与编译：sdkconfig 未开启 CONFIG_BT_ENABLED，ble port 缺少 NimBLE 头文件 */
-/* #include "ble_demo.h" */
+#include "ble.h"
 #include "fct_demo.h"
 
 /****************************************************************************/
@@ -32,13 +31,7 @@ void app_main(void)
         ESP_LOGE(APP_TAG, "fct_demo_start failed");
     }
 
-    /* BLE 暂不启动，恢复时连同上面的 include 和 CMake 模块一起打开 */
-    /*
-    if (ble_demo_start() != 0)
-    {
-        ESP_LOGE(APP_TAG, "ble_demo_start failed");
-    }
-    */
+    ble_demo_start();
 }
 
 /****************************************************************************/

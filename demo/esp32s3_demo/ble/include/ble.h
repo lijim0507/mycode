@@ -1,5 +1,5 @@
-#ifndef __BLE_DEMO_H_
-#define __BLE_DEMO_H_
+#ifndef __BLE_H_
+#define __BLE_H_
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
@@ -17,15 +17,36 @@ extern "C" {
 /****************************************************************************/
 
 /****************************************************************************/
+/*                          Exported Variables                              */
+/****************************************************************************/
+
+/****************************************************************************/
 /*                          Exported Functions                              */
 /****************************************************************************/
 
 /**
- * @brief  启动 BLE 演示：注册服务、初始化模块、创建宿主任务和演示任务
+ * @brief 启动 BLE 样例
  *
- * @return 0: 成功, 负数: 对应步骤失败
+ * 本目录是 ESP-IDF 官方示例 NimBLE_GATT_Server 的完整拷贝，布局与官方一致：
+ *
+ *   main.c                协议栈初始化、GAP/GATT 装配、任务创建
+ *   src/gap.c             广播配置与 GAP 事件
+ *   src/gatt_svc.c        服务表与特征访问回调
+ *   src/heart_rate_mock.c 心率模拟
+ *   src/led.c             LED 控制
+ *   include/              common.h / gap.h / gatt_svc.h / heart_rate.h / led.h
+ *
+ * 与官方示例的差异只有入口名：app_main() 改为 ble_demo_start()，
+ * 由 demo 工程的 app_main() 调用。
+ *
+ * 需要的 sdkconfig 项见 Kconfig.projbuild：
+ *   CONFIG_BT_ENABLED / CONFIG_BT_NIMBLE_ENABLED
+ *   CONFIG_BLINK_LED_GPIO 或 CONFIG_BLINK_LED_STRIP，以及 CONFIG_BLINK_GPIO
+ *
+ * @note CONFIG_BLINK_LED_STRIP 分支需要 espressif/led_strip 组件，
+ *       GPIO 分支只需要 driver。设备名见 common.h 的 DEVICE_NAME。
  */
-int ble_demo_start(void);
+void ble_demo_start(void);
 
 #ifdef __cplusplus
 }

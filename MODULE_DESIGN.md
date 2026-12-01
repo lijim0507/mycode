@@ -108,12 +108,28 @@ xxx_init(&config);  // 不传入 driver，port 选择在编译期决定
 
 - `swi2c`
 - `imu`
-- `ble`
 - `foc`
 - `isotp`
 - `bq40z80`
 - `ws2812`
 - `odrive_can`
+
+判据是 port 够不够薄：port 只做「把模块语义翻译成平台 SDK 调用」，
+换平台写几十到两百行就能复用 core。
+
+反过来，如果 port 的体量已经是一份完整的协议栈集成（初始化顺序、
+事件分发、生命周期编排），函数指针表就换不回任何东西——它唯一的
+作用是在运行期替换实现，而没有第二个实现时，那一跳只是开销。
+这类模块不用驱动注入，core 直接包含 `port/esp32_xxx_port.h` 并调用其中的
+具名函数（BLE 里是 `esp32_ble_*`），命名与文件风格和薄 port 保持一致：
+
+- `ble`：托管 NimBLE host 生命周期（NVS、协议栈初始化、GATT 注册、
+  广播、宿主任务、反初始化），`port/esp32_ble_port.c` 是栈胶水而非
+  可替换驱动。换协议栈时重写这一对 .h/.c，core 里跟着换掉几处调用，
+  派发 / CCCD / 分片可以原样保留。
+
+这类模块要在公共头写清它绑定的是哪个协议栈、能力边界在哪里，
+避免调用方误以为它可以像薄 port 一样随意换平台。
 
 ## 4. Port Driver Getter 模式
 
@@ -292,8 +308,8 @@ static xxx_config_t g_config;
 - `eeprom`
 - `swi2c`
 - `imu`
-- `ble`
 - `uds`
+- `ble`（单例，但状态里没有 `g_driver`：见第 3 节，它直接调用 port 的具名函数）
 
 单例模块应提供：
 

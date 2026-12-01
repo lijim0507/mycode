@@ -7,28 +7,34 @@ set(DEMO_PLATFORM "esp32")
 set(DEMO_MODULES
     inmp441
     fct-protocol
-    # BLE 暂不参与编译：sdkconfig 未开启 CONFIG_BT_ENABLED
-    # ble
-    # ble_log
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
 
+# BLE 官方样例：demo/esp32s3_demo/ble/，由 main.c 调用 ble_demo_start()
+set(DEMO_BLE_DIR "${CMAKE_CURRENT_LIST_DIR}/../ble")
+file(GLOB DEMO_BLE_SRCS
+    "${DEMO_BLE_DIR}/main.c"
+    "${DEMO_BLE_DIR}/src/*.c"
+)
+
 idf_component_register(
     SRCS
         "main.c"
-        # "ble_demo.c"
         "fct_demo.c"
         ${DEMO_SRCS}
+        ${DEMO_BLE_SRCS}
     INCLUDE_DIRS
         "."
     PRIV_REQUIRES
         driver
         esp_timer
         freertos
-        # bt
-        # nvs_flash
+        bt
+        nvs_flash
 )
 
-target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
-
+target_include_directories(${COMPONENT_LIB} PRIVATE
+    ${DEMO_INC_DIRS}
+    "${DEMO_BLE_DIR}/include"
+)
