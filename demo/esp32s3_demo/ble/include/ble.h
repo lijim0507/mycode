@@ -39,12 +39,12 @@ extern "C" {
  * 与官方示例的差异只有入口名：app_main() 改为 ble_demo_start()，
  * 由 demo 工程的 app_main() 调用。
  *
- * 需要的 sdkconfig 项见 Kconfig.projbuild：
+ * 需要的 sdkconfig 项：
  *   CONFIG_BT_ENABLED / CONFIG_BT_NIMBLE_ENABLED
- *   CONFIG_BLINK_LED_GPIO 或 CONFIG_BLINK_LED_STRIP，以及 CONFIG_BLINK_GPIO
  *
- * @note CONFIG_BLINK_LED_STRIP 分支需要 espressif/led_strip 组件，
- *       GPIO 分支只需要 driver。设备名见 common.h 的 DEVICE_NAME。
+ * @note LED 是外接的普通发光二极管，高电平点亮，只依赖 driver 组件；
+ *       引脚由 src/led.c 顶部的 BLINK_GPIO 宏指定，可用 -D 覆盖。
+ *       设备名见 common.h 的 DEVICE_NAME。
  */
 void ble_demo_start(void);
 

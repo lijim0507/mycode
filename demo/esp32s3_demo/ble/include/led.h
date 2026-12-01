@@ -5,12 +5,6 @@
 /****************************************************************************/
 /* ESP APIs */
 #include "driver/gpio.h"
-#include "sdkconfig.h"
-
-/* 灯带后端才需要 led_strip，GPIO 后端不引入这个可选组件 */
-#ifdef CONFIG_BLINK_LED_STRIP
-#include "led_strip.h"
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,9 +13,7 @@ extern "C" {
 /****************************************************************************/
 /*                              Macros                                      */
 /****************************************************************************/
-
-/* 点灯用的 GPIO，由 Kconfig 的 CONFIG_BLINK_GPIO 指定 */
-#define BLINK_GPIO CONFIG_BLINK_GPIO
+/* BLINK_GPIO 定义在 led.c 顶部，引脚号属于该文件的硬件配置 */
 
 /****************************************************************************/
 /*                              Typedefs                                    */
@@ -43,17 +35,17 @@ extern "C" {
 uint8_t get_led_state(void);
 
 /**
- * @brief 点亮 LED
+ * @brief 点亮 LED（拉高 GPIO）
  */
 void led_on(void);
 
 /**
- * @brief 熄灭 LED
+ * @brief 熄灭 LED（拉低 GPIO）
  */
 void led_off(void);
 
 /**
- * @brief 按 Kconfig 选择的后端初始化 LED，并先置为熄灭
+ * @brief 把 BLINK_GPIO 配置成推挽输出，并先置为熄灭
  */
 void led_init(void);
 
