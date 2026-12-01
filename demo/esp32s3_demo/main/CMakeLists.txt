@@ -11,10 +11,10 @@ set(DEMO_MODULES
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
 
-# BLE 功能层：demo/esp32s3_demo/ble/
+# BLE 功能层：main/ble/
 # 显式列出源文件而不是 GLOB：GLOB 在配置阶段求值，
 # 增删文件后不 reconfigure 会指向已删除的文件。
-set(DEMO_BLE_DIR "${CMAKE_CURRENT_LIST_DIR}/../ble")
+set(DEMO_BLE_DIR "${CMAKE_CURRENT_LIST_DIR}/ble")
 set(DEMO_BLE_SRCS
     "${DEMO_BLE_DIR}/ble.c"
     "${DEMO_BLE_DIR}/src/gap.c"
