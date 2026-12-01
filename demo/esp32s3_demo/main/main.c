@@ -3,13 +3,22 @@
 /****************************************************************************/
 #include "esp_log.h"
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
 #include "ble.h"
 #include "fct_demo.h"
+#include "heartbeat.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
 /****************************************************************************/
 #define APP_TAG             "APP"
+
+#define APP_BLE_HOST_STACK  4096
+#define APP_BLE_HOST_PRIO   5
+#define APP_HB_STACK        4096
+#define APP_HB_PRIO         5
 
 /****************************************************************************/
 /*                      Prototypes Of Local Functions                       */
@@ -31,7 +40,25 @@ void app_main(void)
         ESP_LOGE(APP_TAG, "fct_demo_start failed");
     }
 
-    ble_demo_start();
+    if (ble_init() != 0)
+    {
+        ESP_LOGE(APP_TAG, "ble_init failed");
+        return;
+    }
+
+    /* 服务已注册完成，现在才启动协议栈宿主任务 */
+    if (xTaskCreate(ble_task, "NimBLE Host", APP_BLE_HOST_STACK,
+                    NULL, APP_BLE_HOST_PRIO, NULL) != pdPASS)
+    {
+        ESP_LOGE(APP_TAG, "create nimble host task failed");
+        return;
+    }
+
+    if (xTaskCreate(heartbeat_task, "Heart Rate", APP_HB_STACK,
+                    APP_HB_PRIO, NULL) != pdPASS)
+    {
+        ESP_LOGE(APP_TAG, "create heartbeat task failed");
+    }
 }
 
 /****************************************************************************/

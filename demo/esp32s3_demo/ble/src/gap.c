@@ -7,8 +7,9 @@
 /*                              Includes                                    */
 /****************************************************************************/
 #include "gap.h"
+#include "ble_log.h"
 #include "common.h"
-#include "gatt_svc.h"
+#include "gatt_common.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -270,6 +271,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
 
         /* Connection succeeded */
         if (event->connect.status == 0) {
+            /* 告诉日志通道新的连接句柄；此刻对端还没订阅，这条日志通常发不出去 */
+            ble_log_on_connect(event->connect.conn_handle, true);
+            BLE_LOG_I("GAP", "connected, handle=%d", event->connect.conn_handle);
+
             /* Check connection handle */
             rc = ble_gap_conn_find(event->connect.conn_handle, &desc);
             if (rc != 0) {
@@ -308,6 +313,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
         /* A connection was terminated, print connection descriptor */
         ESP_LOGI(TAG, "disconnected from peer; reason=%d",
                  event->disconnect.reason);
+
+        /* 先尝试发日志再清状态：链路已断，这条多数情况下也发不出去 */
+        BLE_LOG_I("GAP", "disconnected, reason=%d", event->disconnect.reason);
+        ble_log_on_connect(event->disconnect.conn.conn_handle, false);
 
         /* Restart advertising */
         start_advertising();
@@ -371,6 +380,8 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
         ESP_LOGI(TAG, "mtu update event; conn_handle=%d cid=%d mtu=%d",
                  event->mtu.conn_handle, event->mtu.channel_id,
                  event->mtu.value);
+
+        BLE_LOG_I("GAP", "mtu update, mtu=%d", event->mtu.value);
         return rc;
     }
 

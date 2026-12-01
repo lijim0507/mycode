@@ -35,8 +35,10 @@ extern "C" {
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* 本模块的日志标签 */
+/* 日志标签：各 .c 可在包含本头文件前用 #define TAG "xxx" 覆盖 */
+#ifndef TAG
 #define TAG "NimBLE_GATT_Server"
+#endif
 
 /* 广播时使用的设备名 */
 #define DEVICE_NAME "NimBLE_GATT"

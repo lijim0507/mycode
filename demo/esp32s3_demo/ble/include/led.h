@@ -45,9 +45,13 @@ void led_on(void);
 void led_off(void);
 
 /**
- * @brief 把 BLINK_GPIO 配置成推挽输出，并先置为熄灭
+ * @brief 初始化 LED：配置 GPIO 并把 LED 服务注册进 GATT
+ *
+ * 必须在宿主任务启动前调用（服务表在 host 启动时才编译成属性表）。
+ *
+ * @return 0 成功, -1 NimBLE 注册失败
  */
-void led_init(void);
+int led_init(void);
 
 #ifdef __cplusplus
 }
