@@ -55,7 +55,7 @@ void app_main(void)
     }
 
     if (xTaskCreate(heartbeat_task, "Heart Rate", APP_HB_STACK,
-                    APP_HB_PRIO, NULL) != pdPASS)
+                    NULL, APP_HB_PRIO, NULL) != pdPASS)
     {
         ESP_LOGE(APP_TAG, "create heartbeat task failed");
     }

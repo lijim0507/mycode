@@ -13,31 +13,32 @@
 /****************************************************************************/
 
 #ifndef FCT_ESP32_UART_PORT
-#define FCT_ESP32_UART_PORT         UART_NUM_0
+#define FCT_ESP32_UART_PORT         UART_NUM_0      /* 工装串口 */
 #endif
 
 #ifndef FCT_ESP32_UART_BAUDRATE
-#define FCT_ESP32_UART_BAUDRATE     115200
+#define FCT_ESP32_UART_BAUDRATE     115200          /* 协议固定 115200 */
 #endif
 
 #ifndef FCT_ESP32_UART_TX_PIN
-#define FCT_ESP32_UART_TX_PIN       17
+#define FCT_ESP32_UART_TX_PIN       17              /* 接上位机 RX */
 #endif
 
 #ifndef FCT_ESP32_UART_RX_PIN
-#define FCT_ESP32_UART_RX_PIN       16
+#define FCT_ESP32_UART_RX_PIN       16              /* 空闲，模块只发送 */
 #endif
 
+/* 协议单行上限 1024 字节，发送环形缓冲按上限配置，避免整帧写入时阻塞 */
 #ifndef FCT_ESP32_UART_TX_BUF_SIZE
-#define FCT_ESP32_UART_TX_BUF_SIZE  512
+#define FCT_ESP32_UART_TX_BUF_SIZE  1024
 #endif
 
 #ifndef FCT_ESP32_UART_RX_BUF_SIZE
-#define FCT_ESP32_UART_RX_BUF_SIZE  256
+#define FCT_ESP32_UART_RX_BUF_SIZE  256             /* 驱动要求的最小接收缓冲 */
 #endif
 
 #ifndef FCT_ESP32_UART_TX_TIMEOUT_MS
-#define FCT_ESP32_UART_TX_TIMEOUT_MS 100
+#define FCT_ESP32_UART_TX_TIMEOUT_MS 100            /* 等待整帧发完的超时 */
 #endif
 
 /****************************************************************************/
@@ -46,7 +47,7 @@
 
 typedef struct
 {
-    bool initialized;
+    bool initialized;   /* UART 驱动是否已安装 */
 } fct_esp32_ctx_t;
 
 /****************************************************************************/
@@ -61,7 +62,7 @@ static int esp32_fct_send(const uint8_t *data, uint32_t len);
 /*							Global Variables								*/
 /****************************************************************************/
 
-static fct_esp32_ctx_t g_fct_ctx;
+static fct_esp32_ctx_t g_fct_ctx;   /* UART 运行上下文 */
 
 /****************************************************************************/
 /*							Exported Functions    						    */
@@ -106,6 +107,7 @@ static int esp32_fct_init(void)
         .source_clk = UART_SCLK_DEFAULT,
     };
 
+    /* 重复初始化先释放旧驱动，避免安装冲突 */
     if (g_fct_ctx.initialized)
     {
         esp32_fct_deinit();
@@ -140,6 +142,7 @@ static int esp32_fct_init(void)
  */
 static int esp32_fct_deinit(void)
 {
+    /* 未初始化时无需释放 */
     if (!g_fct_ctx.initialized)
     {
         return 0;
@@ -167,12 +170,14 @@ static int esp32_fct_send(const uint8_t *data, uint32_t len)
         return -1;
     }
 
+    /* 写入长度不完整视为失败，避免发出半帧 */
     ret = uart_write_bytes(FCT_ESP32_UART_PORT, (const char *)data, len);
     if (ret < 0 || (uint32_t)ret != len)
     {
         return -2;
     }
 
+    /* 等待整帧真正发出后再返回 */
     if (uart_wait_tx_done(FCT_ESP32_UART_PORT,
                           pdMS_TO_TICKS(FCT_ESP32_UART_TX_TIMEOUT_MS)) != ESP_OK)
     {

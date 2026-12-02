@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -20,16 +21,24 @@
 /****************************************************************************/
 #define TAG                         "FCT_DEMO"
 
-#define FCT_DEMO_TASK_STACK         4096        /* 模拟测试任务栈大小 */
-#define FCT_DEMO_TASK_PRIO          5           /* 模拟测试任务优先级 */
+#define FCT_DEMO_STATION            1U          /* 单工位工装固定使用工位 1 */
 
-#define FCT_DEMO_TICK_MS            20          /* 任务轮询周期 */
-#define FCT_DEMO_HB_PERIOD_MS       2000        /* 心跳周期，与协议约定一致 */
-#define FCT_DEMO_STEP_GAP_MS        300         /* 一轮测试中相邻报文的间隔 */
+#define FCT_DEMO_TASK_STACK         4096        /* 任务栈大小 */
+#define FCT_DEMO_TASK_PRIO          5           /* 任务优先级 */
+
+#define FCT_DEMO_KEY_PERIOD_MS      20          /* 按键扫描任务周期 */
+#define FCT_DEMO_SNAP_PERIOD_MS     1000        /* 快照任务周期，与协议每秒一条一致 */
 
 #define FCT_DEMO_BUTTON_GPIO        GPIO_NUM_0  /* 板上 BOOT 键 */
 #define FCT_DEMO_BUTTON_ACTIVE      0           /* BOOT 键低有效 */
 #define FCT_DEMO_BUTTON_DEBOUNCE_MS 30          /* 按键消抖时间 */
+
+#define FCT_DEMO_STEP_UNIT          100U        /* 扩展字段 step 每次递增的步长 */
+
+/* 模拟整机 SN，用于演示工装上报 SN 和 SN 变化清空终值 */
+#define FCT_DEMO_SN_A               "XHE-01BGA26110200005"
+#define FCT_DEMO_SN_B               "XHE-01BGA26110200018"
+#define FCT_DEMO_SN_C               "XHE-01BGA26110200021"
 
 /****************************************************************************/
 /*                              Typedefs                                    */
@@ -40,8 +49,8 @@
  */
 typedef struct
 {
-    fct_log_level_t level;
-    const char     *text;
+    fct_log_level_t level;  /* 协议级别 I/W/E/D */
+    const char     *text;   /* LOG 文本，可为空串 */
 } fct_demo_log_t;
 
 /**
@@ -49,9 +58,9 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t               model_type;   /* 本轮使用的 FCT 型号 */
-    bool                  ok;           /* true: RESULT OK, false: RESULT NG */
-    uint16_t              error_code;   /* OK 固定 0，NG 非 0 */
+    const char           *sn;           /* 本轮上报的 SN；NULL 表示 sn=- */
+    bool                  has_result;   /* false: 模拟中止，res 保持 NONE */
+    uint16_t              error_code;   /* 0: OK，非 0: NG */
     const fct_demo_log_t *logs;         /* LOG 列表，可为 NULL */
     uint8_t               log_count;    /* LOG 条数 */
 } fct_demo_case_t;
@@ -61,17 +70,17 @@ typedef struct
 /****************************************************************************/
 static void fct_demo_button_init(void);
 static void fct_demo_button_scan(void);
-static void fct_demo_send_hb(void);
-static void fct_demo_round_begin(void);
-static void fct_demo_round_tick(void);
-static void fct_demo_task(void *param);
+static void fct_demo_set_step(uint32_t step);
+static int  fct_demo_round_begin(void);
+static void fct_demo_round_step(void);
+static void fct_demo_button_task(void *param);
+static void fct_demo_snap_task(void *param);
 
 /****************************************************************************/
 /*                          Global Variables                                */
 /****************************************************************************/
 
-/* 覆盖上位机的正常测试路径：不同 fctType、无 LOG、全级别 LOG、带逗号文本、
- * 长文本、OK、NG 已知/未知错误码。具体型号和错误码含义由现场定义。 */
+/* OK 轮次：覆盖 INFO / DEBUG、带逗号文本和长文本 */
 static const fct_demo_log_t g_case_ok_logs[] =
 {
     { FCT_LOG_INFO,  "power on self test start" },
@@ -79,9 +88,9 @@ static const fct_demo_log_t g_case_ok_logs[] =
     { FCT_LOG_DEBUG, "ambient temperature = 26.5 C" },
     { FCT_LOG_INFO,  "sweep: 3.3V=3.31, 5V=5.02, 12V=12.04, current=0.42A, "
                      "temp=26.5C, fan=0rpm, relay=closed, adc=2048" },
-    { FCT_LOG_INFO,  "measure 5V = 5.02, in range" },
 };
 
+/* OK 轮次：含一条 WARN */
 static const fct_demo_log_t g_case_ok_warn_logs[] =
 {
     { FCT_LOG_INFO, "power on self test start" },
@@ -89,58 +98,61 @@ static const fct_demo_log_t g_case_ok_warn_logs[] =
     { FCT_LOG_INFO, "measure 5V = 5.02, in range" },
 };
 
-static const fct_demo_log_t g_case_ng_voltage_12_logs[] =
+/* NG 轮次：模拟电压超限 */
+static const fct_demo_log_t g_case_ng_voltage_logs[] =
 {
     { FCT_LOG_INFO,  "power on self test start" },
     { FCT_LOG_WARN,  "measure 5V = 4.90, near limit" },
     { FCT_LOG_ERROR, "measure 5V = 4.62, out of range" },
 };
 
-static const fct_demo_log_t g_case_ng_voltage_1_logs[] =
-{
-    { FCT_LOG_INFO,  "power on self test start" },
-    { FCT_LOG_INFO,  "measure 3.3V = 2.95" },
-    { FCT_LOG_ERROR, "3.3V rail below 3.0V limit" },
-};
-
-static const fct_demo_log_t g_case_ng_link_2_logs[] =
+/* NG 轮次：模拟治具通信超时 */
+static const fct_demo_log_t g_case_ng_link_logs[] =
 {
     { FCT_LOG_INFO,  "power on self test start" },
     { FCT_LOG_WARN,  "waiting fixture handshake" },
     { FCT_LOG_ERROR, "fixture link timeout after 3 retries" },
 };
 
+/* NG 轮次：模拟未知故障码 65535 */
 static const fct_demo_log_t g_case_ng_unknown_logs[] =
 {
     { FCT_LOG_INFO,  "power on self test start" },
     { FCT_LOG_ERROR, "injected unknown fault, code 65535" },
 };
 
-/* OK 与 NG 交替，型号 1、2、3、255 轮流出现，按几次 BOOT 就能把上位机的
- * 正常路径都走一遍：换型号写新型号目录，同型号同 SN 重测追加同一文件 */
-static const fct_demo_case_t g_cases[] =
+/* 中止轮次：不产生终值，res 保持 NONE */
+static const fct_demo_log_t g_case_abort_logs[] =
 {
-    { 1U,   true,  FCT_ERROR_CODE_NONE, g_case_ok_logs,            5 },
-    { 2U,   false, 1U,                  g_case_ng_voltage_1_logs,  3 },
-    { 1U,   true,  FCT_ERROR_CODE_NONE, NULL,                      0 },
-    { 3U,   false, 12U,                 g_case_ng_voltage_12_logs, 3 },
-    { 1U,   true,  FCT_ERROR_CODE_NONE, g_case_ok_warn_logs,       3 },
-    { 2U,   false, 2U,                  g_case_ng_link_2_logs,     3 },
-    { 3U,   true,  FCT_ERROR_CODE_NONE, g_case_ok_warn_logs,       3 },
-    { 1U,   false, 65535U,              g_case_ng_unknown_logs,    2 },
-    { 255U, true,  FCT_ERROR_CODE_NONE, g_case_ok_warn_logs,       3 },
+    { FCT_LOG_INFO, "power on self test start" },
+    { FCT_LOG_WARN, "operator stopped the test, no verdict" },
 };
 
-static bool     g_button_raw;
-static bool     g_button_stable;
-static uint32_t g_button_change_ms;
-static bool     g_start_request;
-static bool     g_round_active;
-static uint32_t g_round_case;
-static uint32_t g_round_step;
-static uint32_t g_step_ms;
-static uint32_t g_now_ms;
-static uint32_t g_last_hb_ms;
+/* 按 BOOT 键依次循环，覆盖有/无工装 SN、有/无 LOG、全级别 LOG、
+ * OK / NG 已知和未知错误码、中止轮次等正常路径 */
+static const fct_demo_case_t g_cases[] =
+{
+    { FCT_DEMO_SN_A, true,  FCT_ERROR_CODE_NONE, g_case_ok_logs,       4 },
+    { FCT_DEMO_SN_B, true,  12U,                 g_case_ng_voltage_logs, 3 },
+    { NULL,          true,  FCT_ERROR_CODE_NONE, NULL,                 0 },
+    { FCT_DEMO_SN_C, true,  1042U,               g_case_ng_link_logs,  3 },
+    { FCT_DEMO_SN_C, true,  65535U,              g_case_ng_unknown_logs, 2 },
+    { NULL,          false, FCT_ERROR_CODE_NONE, g_case_abort_logs,    2 },
+    { FCT_DEMO_SN_A, true,  FCT_ERROR_CODE_NONE, g_case_ok_warn_logs,  3 },
+    { FCT_DEMO_SN_B, true,  1U,                  g_case_ng_voltage_logs, 3 },
+};
+
+static bool     g_button_raw;           /* 按键原始状态，true 表示按下 */
+static bool     g_button_stable;        /* 消抖后的稳定状态 */
+static uint32_t g_button_change_ms;     /* 原始状态最近一次变化的时刻 */
+static bool     g_start_request;        /* 已请求开始一轮，等待处理 */
+static bool     g_window_wait_logged;   /* 已提示等待终值窗口，避免刷屏 */
+static bool     g_round_active;         /* 是否有一轮测试进行中 */
+static bool     g_round_result_sent;    /* 本轮是否已发送终值 */
+static uint32_t g_round_case;           /* 当前场景下标 */
+static uint32_t g_round_step;           /* 本轮已完成的动作数 */
+static uint32_t g_now_ms;               /* 按键任务的本地毫秒节拍，仅用于消抖 */
+static bool     g_poll_error;           /* 上次 poll 是否失败，用于日志去重 */
 
 /****************************************************************************/
 /*                          Exported Functions                              */
@@ -162,10 +174,20 @@ int fct_demo_start(void)
         return -1;
     }
 
-    if (xTaskCreate(fct_demo_task, "fct_demo", FCT_DEMO_TASK_STACK, NULL,
+    /* 按键任务独立高频扫描，避免 1 秒周期下按键响应迟钝；它不调用 fct_xxx */
+    if (xTaskCreate(fct_demo_button_task, "fct_key", FCT_DEMO_TASK_STACK, NULL,
                     FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
     {
-        ESP_LOGE(TAG, "create fct demo task failed");
+        ESP_LOGE(TAG, "create fct key task failed");
+        fct_deinit();
+        return -2;
+    }
+
+    /* 快照任务按 1 秒调用 fct_poll()，同时逐步推进模拟测试 */
+    if (xTaskCreate(fct_demo_snap_task, "fct_snap", FCT_DEMO_TASK_STACK, NULL,
+                    FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
+    {
+        ESP_LOGE(TAG, "create fct snap task failed");
         fct_deinit();
         return -2;
     }
@@ -211,21 +233,24 @@ static void fct_demo_button_scan(void)
 
     raw = (gpio_get_level(FCT_DEMO_BUTTON_GPIO) == FCT_DEMO_BUTTON_ACTIVE);
 
+    /* 电平变化时重新开始消抖计时 */
     if (raw != g_button_raw)
     {
         g_button_raw = raw;
         g_button_change_ms = g_now_ms;
     }
 
+    /* 状态未稳定或仍在抖动窗口内 */
     if (raw == g_button_stable ||
         (g_now_ms - g_button_change_ms) < FCT_DEMO_BUTTON_DEBOUNCE_MS)
     {
         return;
     }
 
+    /* 确认电平稳定，后续只在按下沿触发 */
     g_button_stable = raw;
 
-    /* 测试进行中不排队，避免一次误按在 END 后补跑一轮 */
+    /* 测试进行中不排队，避免一次误按在结束后补跑一轮 */
     if (g_button_stable && !g_round_active)
     {
         g_start_request = true;
@@ -233,75 +258,83 @@ static void fct_demo_button_scan(void)
 }
 
 /**
- * @brief  发送一条心跳并重置心跳计时
+ * @brief  更新扩展字段 step，模拟进度展示
+ *
+ * @param  step 进度计数
  */
-static void fct_demo_send_hb(void)
+static void fct_demo_set_step(uint32_t step)
 {
-    int ret;
+    char value[12];
+    int  ret;
 
-    ret = fct_hb();
+    snprintf(value, sizeof(value), "%lu", (unsigned long)step);
+
+    ret = fct_set_ext(FCT_DEMO_STATION, "step", value);
     if (ret != 0)
     {
-        ESP_LOGE(TAG, "fct_hb failed: %d", ret);
+        ESP_LOGE(TAG, "fct_set_ext step failed: %d", ret);
     }
-
-    g_last_hb_ms = g_now_ms;
 }
 
 /**
- * @brief  开始一轮测试：切换型号、发送 START，并补一条 TESTING 心跳
+ * @brief  开始一轮测试：设置 SN、进入 TESTING、清空扩展字段
+ *
+ * @return 0: 成功, -3: 上一轮终值可见窗口未满足，调用方稍后重试,
+ *         其它: 失败，调用方放弃
  */
-static void fct_demo_round_begin(void)
+static int fct_demo_round_begin(void)
 {
     const fct_demo_case_t *item;
     int ret;
 
     item = &g_cases[g_round_case];
 
-    /* 型号只在轮次之间切换，模拟接不同型号的工装 */
-    ret = fct_set_model_type(item->model_type);
+    /* 工装有扫码枪时上报真实 SN；没有时上报 -，由上位机绑定录入的 SN */
+    ret = fct_set_sn(FCT_DEMO_STATION, item->sn);
     if (ret != 0)
     {
-        ESP_LOGE(TAG, "fct_set_model_type failed: %d", ret);
-        return;
+        return ret;
     }
 
-    ret = fct_start();
+    ret = fct_start(FCT_DEMO_STATION);
     if (ret != 0)
     {
-        ESP_LOGE(TAG, "fct_start failed: %d", ret);
-        return;
+        return ret;
     }
 
-    g_round_active = true;
-    g_round_step   = 0;
-    g_step_ms      = g_now_ms;
+    /* 初始化本轮进度，清掉上一轮遗留的展示字段 */
+    g_round_active      = true;
+    g_round_result_sent = false;
+    g_round_step        = 0;
 
-    /* 测试期间也按 2 秒发心跳；这里立即补一条，保证上位机能观察到 TESTING */
-    fct_demo_send_hb();
+    fct_clear_ext(FCT_DEMO_STATION);
+    fct_demo_set_step(0);
 
-    ESP_LOGI(TAG, "round start, fctType %u, case %u",
-             (unsigned int)item->model_type, (unsigned int)g_round_case);
+    ESP_LOGI(TAG, "round start, case %u, sn=%s",
+             (unsigned int)g_round_case, (item->sn != NULL) ? item->sn : "-");
+
+    return 0;
 }
 
 /**
- * @brief  按 FCT_DEMO_STEP_GAP_MS 推进当前一轮：LOG* -> RESULT -> END
+ * @brief  推进当前一轮的一步：LOG* -> 终值（可选）-> IDLE
+ *
+ * 每次调用只做一个动作，由快照任务的 1 秒节拍驱动，因此每一步动作
+ * 都对应一帧快照：开始后先有 TESTING 快照，才会有 LOG。
  */
-static void fct_demo_round_tick(void)
+static void fct_demo_round_step(void)
 {
     const fct_demo_case_t *item;
-    int ret;
-
-    if ((g_now_ms - g_step_ms) < FCT_DEMO_STEP_GAP_MS)
-    {
-        return;
-    }
+    int                    ret;
 
     item = &g_cases[g_round_case];
 
+    /* 第一阶段：按顺序发 LOG，并同步进度字段 */
     if (g_round_step < item->log_count)
     {
-        ret = fct_log(item->logs[g_round_step].level,
+        fct_demo_set_step((g_round_step + 1U) * FCT_DEMO_STEP_UNIT);
+
+        ret = fct_log(FCT_DEMO_STATION, item->logs[g_round_step].level,
                       item->logs[g_round_step].text);
         if (ret == 0)
         {
@@ -312,13 +345,19 @@ static void fct_demo_round_tick(void)
             ESP_LOGE(TAG, "fct_log failed: %d", ret);
         }
     }
-    else if (g_round_step == item->log_count)
+    else if (item->has_result && !g_round_result_sent)
     {
-        ret = fct_result(item->ok ? FCT_RESULT_OK : FCT_RESULT_NG,
+        /* 第二阶段：LOG 发完且本轮需要判定时上报终值 */
+        ret = fct_result(FCT_DEMO_STATION,
+                         (item->error_code == FCT_ERROR_CODE_NONE) ?
+                         FCT_RESULT_OK : FCT_RESULT_NG,
                          item->error_code);
         if (ret == 0)
         {
-            g_round_step++;
+            g_round_result_sent = true;
+            ESP_LOGI(TAG, "terminal: %s code=%u",
+                     (item->error_code == FCT_ERROR_CODE_NONE) ? "OK" : "NG",
+                     (unsigned int)item->error_code);
         }
         else
         {
@@ -327,18 +366,21 @@ static void fct_demo_round_tick(void)
     }
     else
     {
-        ret = fct_end();
+        /* 第三阶段：结束本轮，切到下一个场景 */
+        ret = fct_end(FCT_DEMO_STATION);
         if (ret == 0)
         {
             g_round_active = false;
             g_round_case   = (g_round_case + 1U) %
                              ((uint32_t)(sizeof(g_cases) / sizeof(g_cases[0])));
 
-            /* END 后补一条 IDLE 心跳，方便上位机立刻看到状态回落 */
-            fct_demo_send_hb();
+            /* 进度类扩展字段只在本轮有效，结束后清掉，终值按协议继续保留 */
+            fct_clear_ext(FCT_DEMO_STATION);
 
-            ESP_LOGI(TAG, "round done: fctType %u %s code=%u",
-                     (unsigned int)item->model_type, item->ok ? "OK" : "NG",
+            ESP_LOGI(TAG, "round done: %s code=%u",
+                     item->has_result ?
+                     ((item->error_code == FCT_ERROR_CODE_NONE) ? "OK" : "NG") :
+                     "NONE (abort)",
                      (unsigned int)item->error_code);
         }
         else
@@ -346,49 +388,91 @@ static void fct_demo_round_tick(void)
             ESP_LOGE(TAG, "fct_end failed: %d", ret);
         }
     }
-
-    g_step_ms = g_now_ms;
 }
 
 /**
- * @brief  FCT 模拟测试任务
+ * @brief  BOOT 键扫描任务
  *
- * 空闲时每 2 秒发送 IDLE 心跳；按下 BOOT 键后按预设场景循环执行一轮
- * START -> LOG* -> RESULT -> END，测试期间心跳上报 TESTING。
+ * 以 FCT_DEMO_KEY_PERIOD_MS 高频扫描按键，只负责置位开始请求，
+ * 不调用任何 fct_xxx() 接口。
  *
  * @param  param 未使用
  */
-static void fct_demo_task(void *param)
+static void fct_demo_button_task(void *param)
 {
     (void)param;
 
     fct_demo_button_init();
-    fct_demo_send_hb();
 
     for (;;)
     {
-        vTaskDelay(pdMS_TO_TICKS(FCT_DEMO_TICK_MS));
-        g_now_ms += FCT_DEMO_TICK_MS;
+        vTaskDelay(pdMS_TO_TICKS(FCT_DEMO_KEY_PERIOD_MS));
+        g_now_ms += FCT_DEMO_KEY_PERIOD_MS;
 
         fct_demo_button_scan();
+    }
+}
 
+/**
+ * @brief  快照任务
+ *
+ * 按 FCT_DEMO_SNAP_PERIOD_MS（协议每秒一条）调用 fct_poll()，发送节奏
+ * 完全由任务周期决定。每个节拍先推进一个测试动作（开始 / 一条 LOG /
+ * 终值 / 结束），再发快照，保证状态变化出现在紧随其后的快照里。
+ * 终值由模块保留，后续快照持续重复上报，直到 SN 变化或下一轮开始。
+ *
+ * @param  param 未使用
+ */
+static void fct_demo_snap_task(void *param)
+{
+    int ret;
+
+    (void)param;
+
+    for (;;)
+    {
+        vTaskDelay(pdMS_TO_TICKS(FCT_DEMO_SNAP_PERIOD_MS));
+
+        /* 先推进一个动作 */
         if (!g_round_active)
         {
             if (g_start_request)
             {
-                g_start_request = false;
-                fct_demo_round_begin();
+                ret = fct_demo_round_begin();
+                if (ret == 0)
+                {
+                    g_start_request      = false;
+                    g_window_wait_logged = false;
+                }
+                else if (ret == -3)
+                {
+                    /* 上一轮终值还没上报满最少帧数，下个节拍再试 */
+                    if (!g_window_wait_logged)
+                    {
+                        ESP_LOGW(TAG, "wait for result visible window");
+                        g_window_wait_logged = true;
+                    }
+                }
+                else
+                {
+                    ESP_LOGE(TAG, "round begin failed: %d", ret);
+                    g_start_request = false;
+                }
             }
         }
         else
         {
-            fct_demo_round_tick();
+            fct_demo_round_step();
         }
 
-        if ((g_now_ms - g_last_hb_ms) >= FCT_DEMO_HB_PERIOD_MS)
+        /* 再发快照，让动作结果体现在本帧 */
+        ret = fct_poll();
+        if (ret != 0 && !g_poll_error)
         {
-            fct_demo_send_hb();
+            /* 只在失败状态变化时打日志，避免每周期刷屏 */
+            ESP_LOGE(TAG, "fct_poll failed: %d", ret);
         }
+        g_poll_error = (ret != 0);
     }
 }
 
