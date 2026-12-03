@@ -28,6 +28,7 @@ idf_component_register(
     SRCS
         "main.c"
         "fct_demo.c"
+        "inmp441_demo.c"
         ${DEMO_SRCS}
         ${DEMO_BLE_SRCS}
     INCLUDE_DIRS

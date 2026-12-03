@@ -9,6 +9,7 @@
 #include "ble.h"
 #include "fct_demo.h"
 #include "heartbeat.h"
+#include "inmp441_demo.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -38,6 +39,11 @@ void app_main(void)
     if (fct_demo_start() != 0)
     {
         ESP_LOGE(APP_TAG, "fct_demo_start failed");
+    }
+
+    if (inmp441_demo_start() != 0)
+    {
+        ESP_LOGE(APP_TAG, "inmp441_demo_start failed");
     }
 
     if (ble_init() != 0)

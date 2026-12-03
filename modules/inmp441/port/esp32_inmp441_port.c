@@ -14,7 +14,7 @@
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* 接线：SCK -> BCLK, WS -> WS, SD -> DIN；L/R 引脚由 INMP441_CHANNEL_SELECT 决定 */
+/* 接线：SCK -> BCLK, WS -> WS, SD -> DIN；双麦时两只 INMP441 共用三条线，L/R 引脚接反 */
 #ifndef INMP441_ESP32_I2S_PORT
 #define INMP441_ESP32_I2S_PORT          I2S_NUM_0
 #endif
@@ -105,7 +105,7 @@ static int esp32_inmp441_init(void)
     /* 标准 Philips I2S 的时钟、slot 与引脚配置 */
     i2s_std_config_t  std_cfg = {
         .clk_cfg  = I2S_STD_CLK_DEFAULT_CONFIG(INMP441_SAMPLE_RATE_HZ),
-        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,
             .bclk = INMP441_ESP32_SCK_GPIO,
@@ -131,14 +131,9 @@ static int esp32_inmp441_init(void)
     chan_cfg.dma_desc_num  = INMP441_ESP32_DMA_DESC_NUM;
     chan_cfg.dma_frame_num = INMP441_ESP32_DMA_FRAME_NUM;
 
-    /* 单声道模式只接收 INMP441_CHANNEL_SELECT 指定的 slot */
-#if INMP441_CHANNEL_SELECT == 0
-    std_cfg.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;
-#elif INMP441_CHANNEL_SELECT == 1
-    std_cfg.slot_cfg.slot_mask = I2S_STD_SLOT_RIGHT;
-#else
-#error "INMP441_CHANNEL_SELECT must be 0 (left) or 1 (right)"
-#endif
+    /* 立体声模式同时接收左右两个 slot */
+    std_cfg.slot_cfg.slot_mode = I2S_SLOT_MODE_STEREO;
+    std_cfg.slot_cfg.slot_mask = I2S_STD_SLOT_BOTH;
 
     /* 只创建 RX 通道，TX 句柄传 NULL */
     ret = i2s_new_channel(&chan_cfg, NULL, &g_ctx.rx_handle);
@@ -184,7 +179,7 @@ static int esp32_inmp441_deinit(void)
  * @brief  读取 I2S 原始数据
  *
  * @param  samples      输出缓冲区
- * @param  sample_count 期望读取的采样数
+ * @param  sample_count 期望读取的原始采样数（每帧左右各一个）
  * @param  timeout_ms   读取超时（ms）
  * @param  samples_read 实际读取的采样数，可为 NULL
  * @return 0: 成功, -1: 参数错误或未初始化, -2: I2S 读取失败

@@ -11,18 +11,23 @@
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* 编译期配置检查 */
+/* 每个 I2S 采样帧包含左右两个 slot */
+#define INMP441_FRAME_SLOTS         2U
+
 #if INMP441_SAMPLE_RATE_HZ == 0
 #error "INMP441_SAMPLE_RATE_HZ must be greater than 0"
 #endif
 
-#if (INMP441_CHANNEL_SELECT != 0) && (INMP441_CHANNEL_SELECT != 1)
-#error "INMP441_CHANNEL_SELECT must be 0 (left) or 1 (right)"
+#if INMP441_CONV_CHUNK_FRAMES == 0
+#error "INMP441_CONV_CHUNK_FRAMES must be greater than 0"
 #endif
 
-#if INMP441_CONV_CHUNK_SAMPLES == 0
-#error "INMP441_CONV_CHUNK_SAMPLES must be greater than 0"
-#endif
+/****************************************************************************/
+/*                      Prototypes Of Local Functions                       */
+/****************************************************************************/
+
+static int inmp441_read_raw_frames(uint32_t frame_count, uint32_t timeout_ms,
+                                   uint32_t *frames_read);
 
 /****************************************************************************/
 /*                          Global Variables                                */
@@ -31,8 +36,8 @@
 static const inmp441_port_driver_t *g_port;        /* 当前平台 I2S 驱动 */
 static bool                         g_initialized; /* 模块初始化标志 */
 
-/* 24bit 原始采样转换缓冲，默认 1KB，放在 BSS 不占任务栈 */
-static int32_t                      g_conv_buf[INMP441_CONV_CHUNK_SAMPLES];
+/* 左右交错原始数据缓冲，默认 256 帧约 2KB，放在 BSS 不占任务栈 */
+static int32_t                      g_conv_buf[INMP441_CONV_CHUNK_FRAMES * INMP441_FRAME_SLOTS];
 
 /****************************************************************************/
 /*                          Exported Functions                              */
@@ -98,132 +103,157 @@ int inmp441_deinit(void)
 }
 
 /**
- * @brief  读取 24bit 原始采样
+ * @brief  读取左右声道的 24bit 原始采样
  *
- * @param  samples      输出缓冲区
- * @param  sample_count 期望读取的采样数
- * @param  timeout_ms   读取超时（ms）
- * @param  samples_read 实际读取的采样数，可为 NULL
+ * @param  left        左声道输出缓冲区
+ * @param  right       右声道输出缓冲区
+ * @param  frame_count 期望读取的帧数
+ * @param  timeout_ms  单次底层读取的超时时间（ms）
+ * @param  frames_read 实际读取的帧数，可为 NULL
  * @return 0: 成功, -1: 参数错误或未初始化, -4: I2S 读取失败或超时
  */
-int inmp441_read(int32_t *samples, uint32_t sample_count, uint32_t timeout_ms,
-                 uint32_t *samples_read)
-{
-    uint32_t count = 0;
-    int      ret;
-
-    /* 先清零，失败时调用方也能拿到实际读取数 0 */
-    if (samples_read != NULL)
-    {
-        *samples_read = 0;
-    }
-
-    /* 参数与初始化状态检查 */
-    if (!g_initialized || samples == NULL || sample_count == 0)
-    {
-        return -1;
-    }
-
-    /* 从 port 读取 32bit slot 原始数据 */
-    ret = g_port->read(samples, sample_count, timeout_ms, &count);
-    if (ret != 0)
-    {
-        /* port 读取失败或超时 */
-        return -4;
-    }
-
-    /* 防御异常返回，避免越界访问 */
-    if (count > sample_count)
-    {
-        count = sample_count;
-    }
-
-    /* 24bit 数据左对齐在 32bit slot 高 24 位，右移 8 位得到原始值 */
-    for (uint32_t i = 0; i < count; i++)
-    {
-        samples[i] >>= 8;
-    }
-
-    if (samples_read != NULL)
-    {
-        *samples_read = count;
-    }
-
-    return 0;
-}
-
-/**
- * @brief  读取 16bit PCM 采样
- *
- * @param  samples      输出缓冲区
- * @param  sample_count 期望读取的采样数
- * @param  timeout_ms   单次底层读取的超时时间（ms）
- * @param  samples_read 实际读取的采样数，可为 NULL
- * @return 0: 成功, -1: 参数错误或未初始化, -4: I2S 读取失败或超时
- */
-int inmp441_read_int16(int16_t *samples, uint32_t sample_count, uint32_t timeout_ms,
-                       uint32_t *samples_read)
+int inmp441_read(int32_t *left, int32_t *right, uint32_t frame_count,
+                 uint32_t timeout_ms, uint32_t *frames_read)
 {
     uint32_t total = 0;
 
-    /* 先清零，失败时调用方也能拿到已转换数量 */
-    if (samples_read != NULL)
+    /* 先清零，失败时调用方也能拿到实际读取数 0 */
+    if (frames_read != NULL)
     {
-        *samples_read = 0;
+        *frames_read = 0;
     }
 
     /* 参数与初始化状态检查 */
-    if (!g_initialized || samples == NULL || sample_count == 0)
+    if (!g_initialized || left == NULL || right == NULL || frame_count == 0)
     {
         return -1;
     }
 
     /* 按内部缓冲大小分块读取，直到填满或底层无数据 */
-    while (total < sample_count)
+    while (total < frame_count)
     {
-        uint32_t chunk = sample_count - total;
-        uint32_t count = 0;
+        uint32_t chunk = frame_count - total;
+        uint32_t got = 0;
         int      ret;
 
         /* 单次读取不能超过转换缓冲容量 */
-        if (chunk > INMP441_CONV_CHUNK_SAMPLES)
+        if (chunk > INMP441_CONV_CHUNK_FRAMES)
         {
-            chunk = INMP441_CONV_CHUNK_SAMPLES;
+            chunk = INMP441_CONV_CHUNK_FRAMES;
         }
 
-        /* 先读 24bit 原始数据到内部缓冲 */
-        ret = inmp441_read(g_conv_buf, chunk, timeout_ms, &count);
+        /* 先读左右交错的 32bit slot 原始数据 */
+        ret = inmp441_read_raw_frames(chunk, timeout_ms, &got);
         if (ret != 0)
         {
-            /* 底层失败或超时，返回已转换的数量 */
-            if (samples_read != NULL)
+            if (frames_read != NULL)
             {
-                *samples_read = total;
+                *frames_read = total;
             }
             return ret;
         }
 
-        /* 24bit 转 16bit，并追加到调用方缓冲 */
-        inmp441_raw_to_int16(g_conv_buf, &samples[total], count);
-        total += count;
+        /* 按帧时序拆分 L/R，并去掉 32bit slot 的低 8 位 */
+        for (uint32_t i = 0; i < got; i++)
+        {
+            left[total + i]  = g_conv_buf[i * INMP441_FRAME_SLOTS + 0U] >> 8;
+            right[total + i] = g_conv_buf[i * INMP441_FRAME_SLOTS + 1U] >> 8;
+        }
+
+        total += got;
 
         /* 没有读到新数据时退出，避免死循环 */
-        if (count == 0)
+        if (got == 0)
         {
             break;
         }
     }
 
-    if (samples_read != NULL)
+    if (frames_read != NULL)
     {
-        *samples_read = total;
+        *frames_read = total;
     }
 
     return 0;
 }
 
 /**
- * @brief  将 24bit 原始采样转换为 16bit PCM
+ * @brief  读取左右声道的 16bit PCM 采样
+ *
+ * @param  left        左声道输出缓冲区
+ * @param  right       右声道输出缓冲区
+ * @param  frame_count 期望读取的帧数
+ * @param  timeout_ms  单次底层读取的超时时间（ms）
+ * @param  frames_read 实际读取的帧数，可为 NULL
+ * @return 0: 成功, -1: 参数错误或未初始化, -4: I2S 读取失败或超时
+ */
+int inmp441_read_int16(int16_t *left, int16_t *right, uint32_t frame_count,
+                       uint32_t timeout_ms, uint32_t *frames_read)
+{
+    uint32_t total = 0;
+
+    /* 先清零，失败时调用方也能拿到已转换数量 */
+    if (frames_read != NULL)
+    {
+        *frames_read = 0;
+    }
+
+    /* 参数与初始化状态检查 */
+    if (!g_initialized || left == NULL || right == NULL || frame_count == 0)
+    {
+        return -1;
+    }
+
+    /* 按内部缓冲大小分块读取，直到填满或底层无数据 */
+    while (total < frame_count)
+    {
+        uint32_t chunk = frame_count - total;
+        uint32_t got = 0;
+        int      ret;
+
+        /* 单次读取不能超过转换缓冲容量 */
+        if (chunk > INMP441_CONV_CHUNK_FRAMES)
+        {
+            chunk = INMP441_CONV_CHUNK_FRAMES;
+        }
+
+        /* 先读左右交错的 32bit slot 原始数据 */
+        ret = inmp441_read_raw_frames(chunk, timeout_ms, &got);
+        if (ret != 0)
+        {
+            if (frames_read != NULL)
+            {
+                *frames_read = total;
+            }
+            return ret;
+        }
+
+        /* 按帧时序拆分 L/R，24bit 转 16bit */
+        for (uint32_t i = 0; i < got; i++)
+        {
+            left[total + i]  = (int16_t)(g_conv_buf[i * INMP441_FRAME_SLOTS + 0U] >> 16);
+            right[total + i] = (int16_t)(g_conv_buf[i * INMP441_FRAME_SLOTS + 1U] >> 16);
+        }
+
+        total += got;
+
+        /* 没有读到新数据时退出，避免死循环 */
+        if (got == 0)
+        {
+            break;
+        }
+    }
+
+    if (frames_read != NULL)
+    {
+        *frames_read = total;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief  将单声道 24bit 原始采样转换为 16bit PCM
  *
  * @param  raw          原始采样缓冲区
  * @param  pcm          输出缓冲区
@@ -254,20 +284,50 @@ uint32_t inmp441_get_sample_rate(void)
     return INMP441_SAMPLE_RATE_HZ;
 }
 
+/****************************************************************************/
+/*                          Static Functions                                */
+/****************************************************************************/
+
 /**
- * @brief  获取当前配置的麦克风通道
+ * @brief  读取左右交错的原始帧到内部缓冲
  *
- * @return INMP441_CHANNEL_LEFT: 左声道, INMP441_CHANNEL_RIGHT: 右声道
+ * @param  frame_count 期望读取的帧数，不得超过 INMP441_CONV_CHUNK_FRAMES
+ * @param  timeout_ms  读取超时（ms）
+ * @param  frames_read 实际读取的帧数，可为 NULL
+ * @return 0: 成功, -4: I2S 读取失败或超时
  */
-inmp441_channel_t inmp441_get_channel(void)
+static int inmp441_read_raw_frames(uint32_t frame_count, uint32_t timeout_ms,
+                                   uint32_t *frames_read)
 {
-#if INMP441_CHANNEL_SELECT == 1
-    /* 配置为右声道 */
-    return INMP441_CHANNEL_RIGHT;
-#else
-    /* 默认左声道 */
-    return INMP441_CHANNEL_LEFT;
-#endif
+    uint32_t raw_count = 0;
+    uint32_t frames = 0;
+    int      ret;
+
+    /* 每帧读取左右两个 32bit slot */
+    ret = g_port->read(g_conv_buf, frame_count * INMP441_FRAME_SLOTS,
+                       timeout_ms, &raw_count);
+    if (ret != 0)
+    {
+        if (frames_read != NULL)
+        {
+            *frames_read = 0;
+        }
+        return -4;
+    }
+
+    /* raw_count 是交错采样数，除以 2 得到完整帧数 */
+    frames = raw_count / INMP441_FRAME_SLOTS;
+    if (frames > frame_count)
+    {
+        frames = frame_count;
+    }
+
+    if (frames_read != NULL)
+    {
+        *frames_read = frames;
+    }
+
+    return 0;
 }
 
 /****************************************************************************/

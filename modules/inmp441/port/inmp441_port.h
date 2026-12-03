@@ -15,7 +15,7 @@ extern "C" {
 
 /**
  * @brief  INMP441 硬件抽象接口
- * @note   read 返回 32bit I2S slot 原始数据；单声道模式下每个采样对应一帧。
+ * @note   read 返回 I2S 交错原始数据：每帧两个 32bit slot，依次为左、右声道。
  */
 typedef struct
 {
