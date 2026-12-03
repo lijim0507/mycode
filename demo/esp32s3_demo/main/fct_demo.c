@@ -27,7 +27,6 @@
 #define FCT_DEMO_TASK_PRIO          5           /* 任务优先级 */
 
 #define FCT_DEMO_KEY_PERIOD_MS      20          /* 按键扫描任务周期 */
-#define FCT_DEMO_SNAP_PERIOD_MS     1000        /* 快照任务周期，与协议每秒一条一致 */
 
 #define FCT_DEMO_BUTTON_GPIO        GPIO_NUM_0  /* 板上 BOOT 键 */
 #define FCT_DEMO_BUTTON_ACTIVE      0           /* BOOT 键低有效 */
@@ -174,7 +173,7 @@ int fct_demo_start(void)
         return -1;
     }
 
-    /* 按键任务独立高频扫描，避免 1 秒周期下按键响应迟钝；它不调用 fct_xxx */
+    /* 按键任务独立高频扫描，避免快照周期下按键响应迟钝；它不调用 fct_xxx */
     if (xTaskCreate(fct_demo_button_task, "fct_key", FCT_DEMO_TASK_STACK, NULL,
                     FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
     {
@@ -183,7 +182,7 @@ int fct_demo_start(void)
         return -2;
     }
 
-    /* 快照任务按 1 秒调用 fct_poll()，同时逐步推进模拟测试 */
+    /* 快照任务按 FCT_SNAP_PERIOD_MS 调用 fct_poll()，同时逐步推进模拟测试 */
     if (xTaskCreate(fct_demo_snap_task, "fct_snap", FCT_DEMO_TASK_STACK, NULL,
                     FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
     {
@@ -319,8 +318,8 @@ static int fct_demo_round_begin(void)
 /**
  * @brief  推进当前一轮的一步：LOG* -> 终值（可选）-> IDLE
  *
- * 每次调用只做一个动作，由快照任务的 1 秒节拍驱动，因此每一步动作
- * 都对应一帧快照：开始后先有 TESTING 快照，才会有 LOG。
+ * 每次调用只做一个动作，由快照任务的 FCT_SNAP_PERIOD_MS 节拍驱动，
+ * 因此每一步动作都对应一帧快照：开始后先有 TESTING 快照，才会有 LOG。
  */
 static void fct_demo_round_step(void)
 {
@@ -416,9 +415,9 @@ static void fct_demo_button_task(void *param)
 /**
  * @brief  快照任务
  *
- * 按 FCT_DEMO_SNAP_PERIOD_MS（协议每秒一条）调用 fct_poll()，发送节奏
- * 完全由任务周期决定。每个节拍先推进一个测试动作（开始 / 一条 LOG /
- * 终值 / 结束），再发快照，保证状态变化出现在紧随其后的快照里。
+ * 按模块配置的 FCT_SNAP_PERIOD_MS（协议默认每秒一条）调用 fct_poll()，
+ * 发送节奏完全由任务周期决定。每个节拍先推进一个测试动作（开始 / 一条
+ * LOG / 终值 / 结束），再发快照，保证状态变化出现在紧随其后的快照里。
  * 终值由模块保留，后续快照持续重复上报，直到 SN 变化或下一轮开始。
  *
  * @param  param 未使用
@@ -431,7 +430,7 @@ static void fct_demo_snap_task(void *param)
 
     for (;;)
     {
-        vTaskDelay(pdMS_TO_TICKS(FCT_DEMO_SNAP_PERIOD_MS));
+        vTaskDelay(pdMS_TO_TICKS(FCT_SNAP_PERIOD_MS));
 
         /* 先推进一个动作 */
         if (!g_round_active)
@@ -446,7 +445,7 @@ static void fct_demo_snap_task(void *param)
                 }
                 else if (ret == -3)
                 {
-                    /* 上一轮终值还没上报满最少帧数，下个节拍再试 */
+                    /* 上一轮终值可见窗口未满足，下个节拍再试 */
                     if (!g_window_wait_logged)
                     {
                         ESP_LOGW(TAG, "wait for result visible window");

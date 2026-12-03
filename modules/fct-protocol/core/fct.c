@@ -13,26 +13,59 @@
 /*								Macros										*/
 /****************************************************************************/
 
+/* 协议版本号，当前固定为 1 */
+#define FCT_PROTOCOL_VERSION    1U
+
+/* 协议单行上限（含 CRLF） */
+#define FCT_LINE_MAX            1024U
+
+/* toolNum 最大字符数，协议 §2.1 */
+#define FCT_TOOL_NUM_MAX        64U
+
 /* 帧头、固定字段等长度预留，用于校验发送缓冲是否够用 */
-#define FCT_FRAME_RESERVE       48U
+#define FCT_FRAME_RESERVE       160U
 
 /* rage 上限，协议规定超过 65535 按 65535 处理 */
 #define FCT_RAGE_MAX            65535U
+
+/* 1 秒对应的帧数，按发送间隔向上取整 */
+#define FCT_FRAMES_PER_SECOND   ((1000U + (FCT_SNAP_PERIOD_MS) - 1U) / \
+                                 (FCT_SNAP_PERIOD_MS))
+
+/* 终值最短可见帧数：协议要求至少 3 帧或 1 秒，取较长者 */
+#define FCT_RESULT_MIN_FRAMES   ((FCT_FRAMES_PER_SECOND > 3U) ? \
+                                 FCT_FRAMES_PER_SECOND : 3U)
+
+/* 达到 rage 上限所需的帧数，先按帧数封顶再换算，避免乘法溢出 */
+#define FCT_RAGE_FRAMES_MAX     (((uint32_t)FCT_RAGE_MAX * 1000U) / \
+                                 (uint32_t)FCT_SNAP_PERIOD_MS)
 
 #if ((FCT_STATION_COUNT) < 1U) || ((FCT_STATION_COUNT) > 255U)
 #error "FCT_STATION_COUNT must be in range 1..255"
 #endif
 
-#if ((FCT_SN_MAX) < 1U) || ((FCT_LOG_TEXT_MAX) < 1U) || ((FCT_EXT_VALUE_MAX) < 1U)
-#error "FCT_SN_MAX, FCT_LOG_TEXT_MAX and FCT_EXT_VALUE_MAX must be greater than 0"
+#if ((FCT_SN_MAX) < 1U) || ((FCT_SN_MAX) > 64U)
+#error "FCT_SN_MAX must be in range 1..64"
 #endif
 
-#if ((FCT_EXT_MAX) < 1U) || ((FCT_EXT_KEY_MAX) < 1U)
-#error "FCT_EXT_MAX and FCT_EXT_KEY_MAX must be greater than 0"
+#if ((FCT_LOG_TEXT_MAX) < 1U) || ((FCT_LOG_TEXT_MAX) > 256U)
+#error "FCT_LOG_TEXT_MAX must be in range 1..256"
 #endif
 
-#if ((FCT_RESULT_MIN_FRAMES) < 1U)
-#error "FCT_RESULT_MIN_FRAMES must be greater than 0"
+#if ((FCT_EXT_MAX) < 1U) || ((FCT_EXT_MAX) > 4U)
+#error "FCT_EXT_MAX must be in range 1..4"
+#endif
+
+#if ((FCT_EXT_KEY_MAX) < 1U) || ((FCT_EXT_KEY_MAX) > 16U)
+#error "FCT_EXT_KEY_MAX must be in range 1..16"
+#endif
+
+#if ((FCT_EXT_VALUE_MAX) < 1U) || ((FCT_EXT_VALUE_MAX) > 32U)
+#error "FCT_EXT_VALUE_MAX must be in range 1..32"
+#endif
+
+#if ((FCT_SNAP_PERIOD_MS) < 200U) || ((FCT_SNAP_PERIOD_MS) > 1000U)
+#error "FCT_SNAP_PERIOD_MS must be in range 200..1000"
 #endif
 
 /****************************************************************************/
@@ -54,7 +87,7 @@ typedef enum
 typedef struct
 {
     char   key[FCT_EXT_KEY_MAX + 1];     /* 已校验的键名 */
-    char   value[FCT_EXT_VALUE_MAX + 1]; /* 转义后的值 */
+    char   value[FCT_EXT_VALUE_MAX + 1]; /* 值原文 */
     bool   used;                         /* 槽位是否占用 */
 } fct_ext_item_t;
 
@@ -64,7 +97,7 @@ typedef struct
 typedef struct
 {
     fct_state_t    state;               /* 快照 state 字段 */
-    char           sn[FCT_SN_MAX + 1];  /* 转义后的 SN，空串表示 sn=- */
+    char           sn[FCT_SN_MAX + 1];  /* SN 原文，空串表示 sn=- */
     fct_result_t   res;                 /* 最近一次终值 */
     uint16_t       code;                /* 终值错误码，res=NONE 时无意义 */
     uint32_t       rid;                 /* 最近一次终值的序号，重启归零 */
@@ -77,13 +110,16 @@ typedef struct
 /****************************************************************************/
 
 static bool         fct_station_valid(uint8_t station);
-static int          fct_escape_string(char *dst, uint32_t dst_size,
-                                      const char *src);
-static void         fct_clean_text(char *dst, uint32_t dst_size, const char *src);
+static bool         fct_id_char_valid(char ch);
+static bool         fct_tool_num_valid(const char *tool_num);
+static bool         fct_sn_valid(const char *sn);
 static bool         fct_ext_key_valid(const char *key);
+static bool         fct_ext_value_valid(const char *value);
+static void         fct_clean_text(char *dst, uint32_t dst_size, const char *src);
 static const char  *fct_result_name(fct_result_t result);
 static bool         fct_terminal_ready(const fct_station_t *st);
 static void         fct_clear_terminal(fct_station_t *st);
+static uint16_t     fct_rage_seconds(const fct_station_t *st);
 static int          fct_send_buffer(int len);
 static int          fct_send_snap(uint8_t station);
 static int          fct_send_log(uint8_t station, fct_log_level_t level,
@@ -116,8 +152,9 @@ static const char g_log_level_char[] =
  *
  * @return 0: 成功, -1: 配置无效, -2: port 驱动无效, -3: 串口初始化失败,
  *         -4: 首帧快照发送失败（已回滚初始化）
- * @note   初始化结束前会立即为每个工位各发一帧 res=NONE 快照，满足协议的
- *         重启首帧要求，调用方随后可以立刻开始测试或产生终值。
+ * @note   初始化结束前会立即为每个工位各发一帧 res=NONE 快照，满足协议
+ *         “初始化完成后立即开始周期发送”的要求，调用方随后可以立刻开始
+ *         测试或产生终值。
  *         模块为单实例，重复调用会先反初始化。
  */
 int fct_init(void)
@@ -125,17 +162,20 @@ int fct_init(void)
     const fct_port_driver_t *driver;
     uint32_t                 i;
 
-    /* 型号 0 保留给未知 */
-    if ((uint32_t)FCT_MODEL_TYPE == 0U || (uint32_t)FCT_MODEL_TYPE > 255U)
+    /* 工装编号是编译期常量，非法配置直接拒绝启动 */
+    if (!fct_tool_num_valid(FCT_TOOL_NUM))
     {
         return -1;
     }
 
-    /* 缓冲至少要容纳最长 LOG 和带最长 SN 的 SNAP 固定部分；
-     * 同时不能超过协议单行上限 1024 字节 */
+    /* 缓冲至少要容纳最长 LOG，以及带最长 SN 和全部扩展字段的 SNAP；
+     * 同时不能超过协议单行上限 */
     if ((uint32_t)FCT_TX_BUF_SIZE <= (uint32_t)FCT_LOG_TEXT_MAX + FCT_FRAME_RESERVE ||
-        (uint32_t)FCT_TX_BUF_SIZE <= (uint32_t)FCT_SN_MAX + FCT_FRAME_RESERVE ||
-        (uint32_t)FCT_TX_BUF_SIZE > 1024U)
+        (uint32_t)FCT_TX_BUF_SIZE <= (uint32_t)FCT_SN_MAX +
+            (uint32_t)FCT_EXT_MAX * ((uint32_t)FCT_EXT_KEY_MAX +
+                                     (uint32_t)FCT_EXT_VALUE_MAX + 2U) +
+            FCT_FRAME_RESERVE ||
+        (uint32_t)FCT_TX_BUF_SIZE > (uint32_t)FCT_LINE_MAX)
     {
         return -1;
     }
@@ -165,8 +205,7 @@ int fct_init(void)
     g_driver      = driver;
     g_initialized = true;
 
-    /* 初始化完成即发出首帧 res=NONE 快照：上位机先看到 NONE 才会把 rid
-     * 基线归零，之后重启产生的第一个结果才不会被当成旧结果丢弃。
+    /* 初始化完成即发出首帧快照，符合协议“初始化完成后立即开始周期发送”。
      * 首帧都发不出去说明串口不可用，回滚初始化交回调用方处理 */
     for (i = 0; i < (uint32_t)FCT_STATION_COUNT; i++)
     {
@@ -243,14 +282,12 @@ int fct_poll(void)
  * @param  station 工位号，1~FCT_STATION_COUNT
  * @param  sn      SN 原文；NULL、空串或 "-" 表示不提供 SN
  * @return 0: 成功, -1: 未初始化, -2: 参数错误,
- *         -3: 本轮已产生终值，或终值可见窗口未满足
+ *         -3: 工位处于 TESTING，或终值可见窗口未满足
  */
 int fct_set_sn(uint8_t station, const char *sn)
 {
     fct_station_t *st;
-    char           escaped[FCT_SN_MAX + 1];
     const char    *src;
-    int            len;
 
     if (!g_initialized)
     {
@@ -269,9 +306,8 @@ int fct_set_sn(uint8_t station, const char *sn)
         src = "";
     }
 
-    /* 转义后超过 FCT_SN_MAX 视为非法 SN */
-    len = fct_escape_string(escaped, (uint32_t)sizeof(escaped), src);
-    if (len < 0)
+    /* SN 只允许协议字符集，且不能超过最大长度；不做转义 */
+    if (!fct_sn_valid(src))
     {
         return -2;
     }
@@ -279,14 +315,13 @@ int fct_set_sn(uint8_t station, const char *sn)
     st = &g_stations[station - 1U];
 
     /* SN 未变化时无需更新，也不触碰终值 */
-    if (strcmp(st->sn, escaped) == 0)
+    if (strcmp(st->sn, src) == 0)
     {
         return 0;
     }
 
-    /* 本轮已判定（TESTING 且已有终值）后不允许换 SN，保证一轮只产生一次终值；
-     * 轮次结束后终值仍在保留上报，但此时允许换 SN 清掉它 */
-    if (st->state == FCT_STATE_TESTING && st->res != FCT_RESULT_NONE)
+    /* 协议禁止在 state=TESTING 期间改变 SN，换板需先结束本轮 */
+    if (st->state == FCT_STATE_TESTING)
     {
         return -3;
     }
@@ -299,7 +334,7 @@ int fct_set_sn(uint8_t station, const char *sn)
 
     /* SN 变化即按协议清空终值（rid 不变），下一帧快照即可体现 */
     fct_clear_terminal(st);
-    memcpy(st->sn, escaped, (size_t)len + 1U);
+    memcpy(st->sn, src, strlen(src) + 1U);
 
     return 0;
 }
@@ -446,15 +481,14 @@ int fct_result(uint8_t station, fct_result_t result, uint16_t error_code)
 
     st = &g_stations[station - 1U];
 
-    /* 一轮只判定一次：TESTING 期间 res 已有值即本轮已判定。
-     * 首帧 res=NONE 快照已在 fct_init() 发出，无需再检查发送状态 */
+    /* 一轮只判定一次：TESTING 期间 res 已有值即本轮已判定 */
     if (st->state != FCT_STATE_TESTING || st->res != FCT_RESULT_NONE)
     {
         return -3;
     }
 
     /* 记录终值并开始累计可见窗口：rid 加一，帧数清零，
-     * 从下一帧快照开始重复上报 */
+     * 从下一帧快照开始重复上报；帧数同时用于折算 rage */
     st->res           = result;
     st->code          = error_code;
     st->rid++;              /* rid 只在重启和产生终值时变化 */
@@ -504,16 +538,15 @@ int fct_end(uint8_t station)
  *
  * @param  station 工位号，1~FCT_STATION_COUNT
  * @param  key     键名
- * @param  value   值原文；NULL 表示移除
- * @return 0: 成功, -1: 未初始化, -2: 参数错误、键名非法或槽位已满
+ * @param  value   值原文；NULL 表示移除；1~FCT_EXT_VALUE_MAX 个可打印
+ *                 ASCII 字符，不能含逗号
+ * @return 0: 成功, -1: 未初始化, -2: 参数错误、键名/值非法或槽位已满
  */
 int fct_set_ext(uint8_t station, const char *key, const char *value)
 {
     fct_station_t *st;
-    char           escaped[FCT_EXT_VALUE_MAX + 1];
     uint32_t       i;
     uint32_t       free_slot = FCT_EXT_MAX;
-    int            len;
 
     if (!g_initialized)
     {
@@ -541,15 +574,9 @@ int fct_set_ext(uint8_t station, const char *key, const char *value)
         return 0;
     }
 
-    /* 空值没有展示意义，按参数错误处理 */
-    if (value[0] == '\0')
-    {
-        return -2;
-    }
-
-    /* 转义后超过 FCT_EXT_VALUE_MAX 视为非法值 */
-    len = fct_escape_string(escaped, (uint32_t)sizeof(escaped), value);
-    if (len < 0)
+    /* 值必须是 1~FCT_EXT_VALUE_MAX 个可打印 ASCII，且不含逗号；
+     * 协议不使用转义，非法值直接拒绝 */
+    if (!fct_ext_value_valid(value))
     {
         return -2;
     }
@@ -559,7 +586,7 @@ int fct_set_ext(uint8_t station, const char *key, const char *value)
     {
         if (st->ext[i].used && strcmp(st->ext[i].key, key) == 0)
         {
-            memcpy(st->ext[i].value, escaped, (size_t)len + 1U);
+            memcpy(st->ext[i].value, value, strlen(value) + 1U);
             return 0;
         }
 
@@ -576,7 +603,7 @@ int fct_set_ext(uint8_t station, const char *key, const char *value)
     }
 
     memcpy(st->ext[free_slot].key, key, strlen(key) + 1U);
-    memcpy(st->ext[free_slot].value, escaped, (size_t)len + 1U);
+    memcpy(st->ext[free_slot].value, value, strlen(value) + 1U);
     st->ext[free_slot].used = true;
 
     return 0;
@@ -625,50 +652,68 @@ static bool fct_station_valid(uint8_t station)
 }
 
 /**
- * @brief  按协议 §2.3 转义字符串字段
+ * @brief  判断字符是否属于 toolNum / SN 的允许字符集
  *
- * @param  dst      输出缓冲区
- * @param  dst_size 缓冲区字节数，含结尾 '\0'
- * @param  src      输入字符串
- * @return 转义后长度, -1: 缓冲区不足
- * @note   逗号、%、CR/LF 和其它不可打印字符写成 %XX（大写十六进制）。
+ * @param  ch 字符
+ * @return true: 字母、数字、'-'、'_'、'.'
  */
-static int fct_escape_string(char *dst, uint32_t dst_size, const char *src)
+static bool fct_id_char_valid(char ch)
 {
-    static const char hex[] = "0123456789ABCDEF";
-    uint32_t          out = 0;
-    uint32_t          i;
+    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+           (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.';
+}
 
-    for (i = 0; src[i] != '\0'; i++)
+/**
+ * @brief  校验编译期配置的工装编号
+ *
+ * @param  tool_num 工装编号
+ * @return true: 1~64 个协议允许字符，且不是单独的 "-"
+ */
+static bool fct_tool_num_valid(const char *tool_num)
+{
+    uint32_t i;
+
+    if (tool_num == NULL || tool_num[0] == '\0' ||
+        strcmp(tool_num, "-") == 0)
     {
-        uint8_t ch = (uint8_t)src[i];
+        return false;
+    }
 
-        /* 逗号、% 和控制/非 ASCII 字符需要写成 %XX */
-        if (ch < 0x20U || ch > 0x7EU || ch == ',' || ch == '%')
+    for (i = 0; tool_num[i] != '\0'; i++)
+    {
+        if (i >= (uint32_t)FCT_TOOL_NUM_MAX || !fct_id_char_valid(tool_num[i]))
         {
-            if (out + 3U >= dst_size)
-            {
-                return -1;
-            }
-
-            dst[out++] = '%';
-            dst[out++] = hex[(ch >> 4) & 0x0FU];
-            dst[out++] = hex[ch & 0x0FU];
-        }
-        else
-        {
-            if (out + 1U >= dst_size)
-            {
-                return -1;
-            }
-
-            /* 普通可打印字符原样输出 */
-            dst[out++] = (char)ch;
+            return false;
         }
     }
 
-    dst[out] = '\0';
-    return (int)out;
+    return true;
+}
+
+/**
+ * @brief  校验 SN
+ *
+ * @param  sn SN 原文，空串表示工装不提供 SN
+ * @return true: 空串，或 1~FCT_SN_MAX 个协议允许字符
+ */
+static bool fct_sn_valid(const char *sn)
+{
+    uint32_t i;
+
+    if (sn == NULL || sn[0] == '\0')
+    {
+        return true;
+    }
+
+    for (i = 0; sn[i] != '\0'; i++)
+    {
+        if (i >= (uint32_t)FCT_SN_MAX || !fct_id_char_valid(sn[i]))
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /**
@@ -737,6 +782,35 @@ static bool fct_ext_key_valid(const char *key)
 }
 
 /**
+ * @brief  校验扩展字段值
+ *
+ * @param  value 值原文
+ * @return true: 1~FCT_EXT_VALUE_MAX 个可打印 ASCII，且不含逗号
+ */
+static bool fct_ext_value_valid(const char *value)
+{
+    uint32_t i;
+
+    if (value == NULL || value[0] == '\0')
+    {
+        return false;
+    }
+
+    for (i = 0; value[i] != '\0'; i++)
+    {
+        uint8_t ch = (uint8_t)value[i];
+
+        if (i >= (uint32_t)FCT_EXT_VALUE_MAX || ch < 0x20U || ch > 0x7EU ||
+            ch == ',')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
  * @brief  结果枚举转协议文本
  *
  * @param  result 结果枚举
@@ -763,8 +837,8 @@ static const char *fct_result_name(fct_result_t result)
  *
  * @param  st 工位状态
  * @return 秒数，0~65535；res=NONE 时为 0
- * @note   模块不计时，按已上报帧数折算：调用方按协议 1 秒周期调用时，
- *         帧数即等于秒数。
+ * @note   模块不计时，按“已上报帧数 × FCT_SNAP_PERIOD_MS”换算成秒，
+ *         调用方需按该间隔调用 fct_poll()。
  */
 static uint16_t fct_rage_seconds(const fct_station_t *st)
 {
@@ -773,16 +847,21 @@ static uint16_t fct_rage_seconds(const fct_station_t *st)
         return 0;
     }
 
-    /* 超上限按 65535 处理 */
-    return (st->result_frames > (uint32_t)FCT_RAGE_MAX) ?
-           (uint16_t)FCT_RAGE_MAX : (uint16_t)st->result_frames;
+    /* 先按帧数封顶，避免乘 FCT_SNAP_PERIOD_MS 时溢出 */
+    if (st->result_frames >= (uint32_t)FCT_RAGE_FRAMES_MAX)
+    {
+        return (uint16_t)FCT_RAGE_MAX;
+    }
+
+    return (uint16_t)((st->result_frames * (uint32_t)FCT_SNAP_PERIOD_MS) /
+                      1000U);
 }
 
 /**
  * @brief  判断终值是否已满足最短可见窗口
  *
  * @param  st 工位状态
- * @return true: 没有终值，或已达到最少上报帧数
+ * @return true: 没有终值，或已上报满 FCT_RESULT_MIN_FRAMES 帧
  */
 static bool fct_terminal_ready(const fct_station_t *st)
 {
@@ -820,8 +899,9 @@ static int fct_send_buffer(int len)
         return -4;
     }
 
-    /* 预留 CRLF 后仍超长则整帧放弃 */
-    if (len < 0 || ((uint32_t)len + 2U) > (uint32_t)FCT_TX_BUF_SIZE)
+    /* 预留 CRLF 后仍超长则整帧放弃；同时不得超过协议单行上限 */
+    if (len < 0 || ((uint32_t)len + 2U) > (uint32_t)FCT_TX_BUF_SIZE ||
+        ((uint32_t)len + 2U) > (uint32_t)FCT_LINE_MAX)
     {
         return -4;
     }
@@ -870,8 +950,9 @@ static int fct_send_snap(uint8_t station)
     rage = fct_rage_seconds(st);
 
     len = snprintf((char *)g_tx_buf, FCT_TX_BUF_SIZE,
-                   "#FCT,%u,2,%u,SNAP,state=%s,sn=%s,res=%s,code=%s,rid=%lu,rage=%u",
-                   (unsigned int)FCT_MODEL_TYPE,
+                   "#FCT,%s,%u,%u,SNAP,state=%s,sn=%s,res=%s,code=%s,rid=%lu,rage=%u",
+                   FCT_TOOL_NUM,
+                   (unsigned int)FCT_PROTOCOL_VERSION,
                    (unsigned int)station,
                    (st->state == FCT_STATE_TESTING) ? "TESTING" : "IDLE",
                    (st->sn[0] != '\0') ? st->sn : "-",
@@ -941,8 +1022,9 @@ static int fct_send_log(uint8_t station, fct_log_level_t level, const char *text
     fct_clean_text(clean, (uint32_t)sizeof(clean), text);
 
     len = snprintf((char *)g_tx_buf, FCT_TX_BUF_SIZE,
-                   "#FCT,%u,2,%u,LOG,%c,%s",
-                   (unsigned int)FCT_MODEL_TYPE,
+                   "#FCT,%s,%u,%u,LOG,%c,%s",
+                   FCT_TOOL_NUM,
+                   (unsigned int)FCT_PROTOCOL_VERSION,
                    (unsigned int)station,
                    g_log_level_char[level],
                    clean);

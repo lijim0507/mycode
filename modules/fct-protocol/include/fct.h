@@ -61,9 +61,9 @@ typedef enum
  * @brief  初始化 FCT 模块
  *
  * 内部调用 fct_port_get_driver() 初始化平台串口，并按 fct_config.h 的
- * FCT_MODEL_TYPE / FCT_STATION_COUNT 建立工位状态。所有工位从 IDLE、
+ * FCT_TOOL_NUM / FCT_STATION_COUNT 建立工位状态。所有工位从 IDLE、
  * res=NONE、rid=0 开始，并在返回前立即各发一帧 res=NONE 快照，满足协议
- * “产生新终值前必须先上报 res=NONE 帧”的要求；因此初始化成功后可直接
+ * “工装初始化完成后立即开始周期发送”的要求；因此初始化成功后可直接
  * 开始测试或产生终值。
  *
  * @return 0: 成功, -1: 配置无效, -2: port 驱动无效, -3: 串口初始化失败,
@@ -82,10 +82,10 @@ int fct_deinit(void);
 /**
  * @brief  轮询发送工位快照
  *
- * 每次调用为每个工位各发送一帧 SNAP，IDLE 状态也照常发送；协议约定每秒一条，
- * 调用方应在自己的任务或主循环中按 1 秒周期调用。模块内部不计时，状态变化只在
- * 下一帧快照中体现，不额外插帧；终值年龄 rage 按已上报帧数折算，调用周期
- * 偏离 1 秒时 rage 会随之偏离。
+ * 每次调用为每个工位各发送一帧 SNAP，IDLE 状态也照常发送。模块内部不计时、
+ * 不主动插帧，状态变化只在下一帧快照中体现；调用方（如 RTOS 任务）直接以
+ * FCT_SNAP_PERIOD_MS 作为调用周期。终值年龄 rage 和终值可见窗口都按
+ * “帧数 × FCT_SNAP_PERIOD_MS”换算，调用周期偏离该值时结果不再准确。
  *
  * @return 0: 成功, -1: 模块未初始化, -4: 有快照发送失败（该工位下次调用重试）
  */
@@ -96,12 +96,12 @@ int fct_poll(void);
  *
  * @param  station 工位号，1~FCT_STATION_COUNT
  * @param  sn      SN 原文；NULL、空串或 "-" 表示工装不提供 SN，上报 sn=-
- * @return 0: 成功, -1: 未初始化, -2: 工位号或 SN 非法（转义后超长）,
- *         -3: 本轮已产生终值，或该工位终值可见窗口未满足
- * @note   SN 变化会按协议清空该工位当前终值（res=NONE、code=-、rage=0，
- *         rid 不变）。逗号、% 和非可打印字符按 %XX 转义后存储。
- *         一轮测试内产生终值后不允许再换 SN，需等本轮结束后再设置；
- *         终值还需先上报满 FCT_RESULT_MIN_FRAMES 帧。
+ * @return 0: 成功, -1: 未初始化, -2: 工位号或 SN 非法,
+ *         -3: 工位处于 TESTING，或终值可见窗口未满足
+ * @note   SN 只允许字母、数字、'-'、'_'、'.'，最长 FCT_SN_MAX 字符，
+ *         不做转义。SN 变化会按协议清空该工位当前终值（res=NONE、
+ *         code=-、rage=0，rid 不变）。协议禁止在 state=TESTING 期间
+ *         改变 SN，需先调用 fct_end()；上一轮终值还需先满足可见窗口。
  */
 int fct_set_sn(uint8_t station, const char *sn);
 
@@ -125,8 +125,9 @@ int fct_start(uint8_t station);
  *         -3: 工位不在 TESTING 或本轮已产生终值, -4: 发送失败
  * @note   非可打印 ASCII 字节（含中文、CR/LF）逐个替换为 '?'，
  *         超过 FCT_LOG_TEXT_MAX 的部分截断；半角逗号是 LOG 文本的合法字符。
- *         LOG 紧随 SNAP 之后发出，协议只认 state=TESTING 期间的 LOG，
- *         调用方应保证 fct_start() 到本工位下一帧快照发出后再调用。
+ *         协议只认 state=TESTING 且本轮尚未判定期间的 LOG，LOG 关联该工位
+ *         最近一次 SNAP；调用方应保证 fct_start() 后的第一帧 TESTING 快照
+ *         已经发出，再调用 fct_log()。
  */
 int fct_log(uint8_t station, fct_log_level_t level, const char *text);
 
@@ -170,9 +171,10 @@ int fct_end(uint8_t station);
  * @param  station 工位号，1~FCT_STATION_COUNT
  * @param  key     键名，1~FCT_EXT_KEY_MAX 字节，只允许小写字母、数字、下划线，
  *                 且不能与固定字段（state/sn/res/code/rid/rage）重名
- * @param  value   值原文；NULL 表示移除该键，非空字符串按 %XX 转义后存储
- * @return 0: 成功, -1: 未初始化, -2: 参数错误、键名非法或槽位已满
- * @note   扩展字段仅用于展示，不参与判定；同一工位内键名唯一。
+ * @param  value   值原文；NULL 表示移除该键；1~FCT_EXT_VALUE_MAX 个可打印
+ *                 ASCII 字符，不能含逗号
+ * @return 0: 成功, -1: 未初始化, -2: 参数错误、键名/值非法或槽位已满
+ * @note   扩展字段仅用于展示，不参与判定；同一工位内键名唯一；值不做转义。
  */
 int fct_set_ext(uint8_t station, const char *key, const char *value);
 

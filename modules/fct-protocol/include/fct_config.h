@@ -15,10 +15,12 @@ extern "C" {
 
 /* 以下为编译期配置，可在编译选项中用 -D 覆盖 */
 
-/* FCT 型号，对应协议 fctType 字段，十进制 1~255；0 保留为未知。
- * 协议要求一台工装只测一种型号，运行期不提供切换接口。 */
-#ifndef FCT_MODEL_TYPE
-#define FCT_MODEL_TYPE              1U
+/* 工装编号，对应协议 §2.1 的 toolNum：1~64 个 ASCII 字符，
+ * 只允许字母、数字、'-'、'_'、'.'，不得为单独的 "-"。
+ * 一台工装固定一个编号，运行期不提供切换接口。
+ * 编译选项中覆盖：-DFCT_TOOL_NUM='"09_05_001309"' */
+#ifndef FCT_TOOL_NUM
+#define FCT_TOOL_NUM                "FCT_0001"
 #endif
 
 /* 工位数量，工位号固定为 1~FCT_STATION_COUNT，协议上限 255 */
@@ -26,37 +28,34 @@ extern "C" {
 #define FCT_STATION_COUNT           1U
 #endif
 
-/* 快照发送由调用方的任务/循环周期驱动：协议约定每工位每秒一条，
- * 调用方按 1 秒周期调用 fct_poll() 即可，模块内部不计时 */
-
-/* 终值最短可见帧数：终值产生后至少成功上报这么多帧，
- * 才允许换 SN 或开始新一轮。按 1 秒周期调用时同时也满足协议
- * “至少 3 帧或 1 秒（取较长者）”的要求 */
-#ifndef FCT_RESULT_MIN_FRAMES
-#define FCT_RESULT_MIN_FRAMES       3U
+/* 快照发送间隔（毫秒）：协议默认每秒一条，快速工装可缩短到 200 毫秒，
+ * 运行中固定不变。调用方的任务/循环直接用它作为 fct_poll() 的周期；
+ * 模块内部不计时，rage 和终值可见窗口都按“帧数 × 本间隔”换算 */
+#ifndef FCT_SNAP_PERIOD_MS
+#define FCT_SNAP_PERIOD_MS          1000U
 #endif
 
-/* 工装上报 SN 转义后的最大字节数；空串表示工装不提供 SN */
+/* SN 最大字符数（协议 1~64）；空串表示工装不提供 SN */
 #ifndef FCT_SN_MAX
 #define FCT_SN_MAX                  64U
 #endif
 
-/* 单条 LOG 文本最大字节数，超出截断 */
+/* 单条 LOG 文本最大字节数（协议 1~256），超出截断 */
 #ifndef FCT_LOG_TEXT_MAX
 #define FCT_LOG_TEXT_MAX            256U
 #endif
 
-/* 每工位扩展字段槽位数 */
+/* 每工位扩展字段槽位数（协议最多 4 个） */
 #ifndef FCT_EXT_MAX
 #define FCT_EXT_MAX                 4U
 #endif
 
-/* 扩展字段键名最大长度（小写字母、数字、下划线） */
+/* 扩展字段键名最大长度（协议 1~16 字节） */
 #ifndef FCT_EXT_KEY_MAX
 #define FCT_EXT_KEY_MAX             16U
 #endif
 
-/* 扩展字段值转义后的最大字节数 */
+/* 扩展字段值最大字符数（协议 1~32） */
 #ifndef FCT_EXT_VALUE_MAX
 #define FCT_EXT_VALUE_MAX           32U
 #endif
