@@ -12,6 +12,8 @@
 /*								Macros										*/
 /****************************************************************************/
 
+/* UART0 专供上位机：#FCT 是行协议，同口输出 ESP_LOG 会与其字节交错，
+ * 因此工程里 console 必须配置到 USB-Serial-JTAG（或其他 UART） */
 #ifndef FCT_ESP32_UART_PORT
 #define FCT_ESP32_UART_PORT         UART_NUM_0      /* 工装串口 */
 #endif
@@ -21,11 +23,11 @@
 #endif
 
 #ifndef FCT_ESP32_UART_TX_PIN
-#define FCT_ESP32_UART_TX_PIN       17              /* 接上位机 RX */
+#define FCT_ESP32_UART_TX_PIN       43              /* UART0 默认 TX，接上位机 RX */
 #endif
 
 #ifndef FCT_ESP32_UART_RX_PIN
-#define FCT_ESP32_UART_RX_PIN       16              /* 空闲，模块只发送 */
+#define FCT_ESP32_UART_RX_PIN       44              /* UART0 默认 RX，模块只发送 */
 #endif
 
 /* 协议单行上限 1024 字节，发送环形缓冲按上限配置，避免整帧写入时阻塞 */
