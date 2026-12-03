@@ -141,17 +141,17 @@ static const fct_demo_case_t g_cases[] =
     { FCT_DEMO_SN_B, true,  1U,                  g_case_ng_voltage_logs, 3 },
 };
 
-static bool     g_button_raw;           /* 按键原始状态，true 表示按下 */
-static bool     g_button_stable;        /* 消抖后的稳定状态 */
-static uint32_t g_button_change_ms;     /* 原始状态最近一次变化的时刻 */
-static bool     g_start_request;        /* 已请求开始一轮，等待处理 */
-static bool     g_window_wait_logged;   /* 已提示等待终值窗口，避免刷屏 */
-static bool     g_round_active;         /* 是否有一轮测试进行中 */
-static bool     g_round_result_sent;    /* 本轮是否已发送终值 */
-static uint32_t g_round_case;           /* 当前场景下标 */
-static uint32_t g_round_step;           /* 本轮已完成的动作数 */
-static uint32_t g_now_ms;               /* 按键任务的本地毫秒节拍，仅用于消抖 */
-static bool     g_poll_error;           /* 上次 poll 是否失败，用于日志去重 */
+static bool          g_button_raw;          /* 按键原始状态，true 表示按下 */
+static bool          g_button_stable;       /* 消抖后的稳定状态 */
+static uint32_t      g_button_change_ms;    /* 原始状态最近一次变化的时刻 */
+static volatile bool g_start_request;       /* 按键任务置位，快照任务消费 */
+static bool          g_window_wait_logged;  /* 已提示等待终值窗口，避免刷屏 */
+static volatile bool g_round_active;        /* 快照任务维护，按键任务只读 */
+static bool          g_round_result_sent;   /* 本轮是否已发送终值 */
+static uint32_t      g_round_case;          /* 当前场景下标 */
+static uint32_t      g_round_step;          /* 本轮已完成的动作数 */
+static uint32_t      g_now_ms;              /* 按键任务的本地毫秒节拍，仅用于消抖 */
+static bool          g_poll_error;          /* 上次 poll 是否失败，用于日志去重 */
 
 /****************************************************************************/
 /*                          Exported Functions                              */
@@ -249,11 +249,19 @@ static void fct_demo_button_scan(void)
     /* 确认电平稳定，后续只在按下沿触发 */
     g_button_stable = raw;
 
-    /* 测试进行中不排队，避免一次误按在结束后补跑一轮 */
-    if (g_button_stable && !g_round_active)
+    if (!g_button_stable)
     {
-        g_start_request = true;
+        return;
     }
+
+    /* 轮次进行中直接忽略，不排队，避免一次误按在结束后补跑一轮 */
+    if (g_round_active)
+    {
+        ESP_LOGW(TAG, "press ignored: round in progress");
+        return;
+    }
+
+    g_start_request = true;
 }
 
 /**
@@ -433,35 +441,35 @@ static void fct_demo_snap_task(void *param)
         vTaskDelay(pdMS_TO_TICKS(FCT_SNAP_PERIOD_MS));
 
         /* 先推进一个动作 */
-        if (!g_round_active)
+        if (g_round_active)
         {
-            if (g_start_request)
+            /* 轮次进行中丢弃残留的开始请求：按键与轮次开始竞争时可能在
+             * 置忙之后才置位，这里每拍清掉，保证一次按键最多触发一轮 */
+            g_start_request = false;
+            fct_demo_round_step();
+        }
+        else if (g_start_request)
+        {
+            ret = fct_demo_round_begin();
+            if (ret == 0)
             {
-                ret = fct_demo_round_begin();
-                if (ret == 0)
+                g_start_request      = false;
+                g_window_wait_logged = false;
+            }
+            else if (ret == -3)
+            {
+                /* 上一轮终值可见窗口未满足，下个节拍再试 */
+                if (!g_window_wait_logged)
                 {
-                    g_start_request      = false;
-                    g_window_wait_logged = false;
-                }
-                else if (ret == -3)
-                {
-                    /* 上一轮终值可见窗口未满足，下个节拍再试 */
-                    if (!g_window_wait_logged)
-                    {
-                        ESP_LOGW(TAG, "wait for result visible window");
-                        g_window_wait_logged = true;
-                    }
-                }
-                else
-                {
-                    ESP_LOGE(TAG, "round begin failed: %d", ret);
-                    g_start_request = false;
+                    ESP_LOGW(TAG, "wait for result visible window");
+                    g_window_wait_logged = true;
                 }
             }
-        }
-        else
-        {
-            fct_demo_round_step();
+            else
+            {
+                ESP_LOGE(TAG, "round begin failed: %d", ret);
+                g_start_request = false;
+            }
         }
 
         /* 再发快照，让动作结果体现在本帧 */
