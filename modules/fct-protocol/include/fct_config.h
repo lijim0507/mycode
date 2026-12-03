@@ -32,7 +32,7 @@ extern "C" {
  * 运行中固定不变。调用方的任务/循环直接用它作为 fct_poll() 的周期；
  * 模块内部不计时，rage 和终值可见窗口都按“帧数 × 本间隔”换算 */
 #ifndef FCT_SNAP_PERIOD_MS
-#define FCT_SNAP_PERIOD_MS          1000U
+#define FCT_SNAP_PERIOD_MS          200U
 #endif
 
 /* SN 最大字符数（协议 1~64）；空串表示工装不提供 SN */
