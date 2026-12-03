@@ -17,11 +17,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
 set(DEMO_BLE_DIR "${CMAKE_CURRENT_LIST_DIR}/ble")
 set(DEMO_BLE_SRCS
     "${DEMO_BLE_DIR}/ble.c"
-    "${DEMO_BLE_DIR}/src/gap.c"
-    "${DEMO_BLE_DIR}/src/gatt_common.c"
-    "${DEMO_BLE_DIR}/src/heartbeat.c"
-    "${DEMO_BLE_DIR}/src/led.c"
-    "${DEMO_BLE_DIR}/src/ble_log.c"
+    "${DEMO_BLE_DIR}/stack/gap.c"
+    "${DEMO_BLE_DIR}/stack/gatt_common.c"
+    "${DEMO_BLE_DIR}/service/heartbeat.c"
+    "${DEMO_BLE_DIR}/service/led.c"
+    "${DEMO_BLE_DIR}/service/ble_log.c"
 )
 
 idf_component_register(
@@ -44,5 +44,6 @@ idf_component_register(
 target_include_directories(${COMPONENT_LIB} PRIVATE
     ${DEMO_INC_DIRS}
     "${DEMO_BLE_DIR}"
-    "${DEMO_BLE_DIR}/include"
+    "${DEMO_BLE_DIR}/stack"
+    "${DEMO_BLE_DIR}/service"
 )

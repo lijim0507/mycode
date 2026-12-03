@@ -27,16 +27,20 @@ extern "C" {
 /*
  * 本目录提供完整的 BLE 功能：协议栈生命周期 + GAP + 全部 GATT 服务。
  *
- * 功能按文件划分，每个功能自持服务定义与访问回调：
+ *   ble.c                 生命周期（NVS、协议栈、host 回调、宿主任务）+ 服务总装
  *
- *   ble.c               生命周期（NVS、协议栈、host 回调、宿主任务）+ 服务总装
- *   src/gap.c           广播配置与 GAP 事件（协议栈层，不含业务）
- *   src/gatt_common.c   GATT 公共设施：注册观测、订阅分发、服务清单
- *   src/heartbeat.c     心跳服务 0x180D + 心率模拟 + 任务
- *   src/led.c           LED 服务 0x1815 + GPIO
- *   src/ble_log.c       日志服务 + 格式化 + MTU 分片发送
+ * 协议栈配置在 stack/：
  *
- * 加新功能的路径：新建 xxx.c/h 提供 xxx_init()，在
+ *   stack/gap.c           广播配置与 GAP 事件（协议栈层，不含业务）
+ *   stack/gatt_common.c   GATT 公共设施：注册观测、订阅分发、服务清单
+ *
+ * 服务定义在 service/，每个文件自持服务定义与访问回调：
+ *
+ *   service/heartbeat.c   心跳服务 0x180D + 心率模拟 + 任务
+ *   service/led.c         LED 服务 0x1815 + GPIO
+ *   service/ble_log.c     日志服务 + 格式化 + MTU 分片发送
+ *
+ * 加新功能的路径：在 service/ 下新建 xxx.c/h 提供 xxx_init()，在
  * gatt_common_register_services() 里加一行调用。
  *
  * 典型用法：

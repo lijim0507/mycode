@@ -8,13 +8,17 @@
 /****************************************************************************/
 #define TAG "GATT_COMMON"
 
+#include <stdbool.h>
+
+#include "esp_log.h"
+
 #include "gatt_common.h"
 
 #include "host/ble_hs.h"
+#include "host/ble_uuid.h"
 #include "services/gatt/ble_svc_gatt.h"
 
 #include "ble_log.h"
-#include "common.h"
 #include "heartbeat.h"
 #include "led.h"
 

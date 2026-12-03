@@ -10,11 +10,12 @@
 
 #include "led.h"
 
+#include "esp_log.h"
+
 #include "host/ble_gatt.h"
 #include "host/ble_uuid.h"
 
 #include "ble_log.h"
-#include "common.h"
 
 /****************************************************************************/
 /*                              Macros                                      */

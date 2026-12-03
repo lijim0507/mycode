@@ -7,13 +7,30 @@
 /*                              Includes                                    */
 /****************************************************************************/
 #include "gap.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_log.h"
+
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+
 #include "ble_log.h"
-#include "common.h"
 #include "gatt_common.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
 /****************************************************************************/
+
+/* 日志标签 */
+#define TAG "GAP"
+
+/* 广播时使用的设备名，可在编译选项中覆盖 */
+#ifndef DEVICE_NAME
+#define DEVICE_NAME              "NimBLE_GATT"
+#endif
 
 /****************************************************************************/
 /*                              Typedefs                                    */

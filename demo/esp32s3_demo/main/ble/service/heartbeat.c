@@ -10,14 +10,17 @@
 
 #include "heartbeat.h"
 
+#include "esp_log.h"
 #include "esp_random.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include "host/ble_gatt.h"
 #include "host/ble_uuid.h"
 #include "os/os_mbuf.h"
 
 #include "ble_log.h"
-#include "common.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
