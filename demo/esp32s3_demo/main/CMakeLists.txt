@@ -7,6 +7,7 @@ set(DEMO_PLATFORM "esp32")
 set(DEMO_MODULES
     inmp441
     fct-protocol
+    fault_log
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
@@ -36,6 +37,7 @@ idf_component_register(
     PRIV_REQUIRES
         driver
         esp_timer
+        esp_system
         freertos
         bt
         nvs_flash
