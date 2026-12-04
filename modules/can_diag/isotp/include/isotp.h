@@ -10,7 +10,7 @@ extern "C" {
 
 #include "isotp_config.h"
 #include "isotp_defines.h"
-#include "can_bus.h"
+#include "can_port.h"
 
 /****************************************************************************/
 /*								Typedefs									*/

@@ -11,6 +11,7 @@ modules/
 ├── at/                     # AT 指令 (SIM800/4G 蜂窝模组 UART)
 ├── ble/                    # BLE 蓝牙 (NimBLE GATT 外设)
 ├── bq40z80/                # BQ40Z80 电池电量计 (SMBus over I2C)
+├── canif/                  # CAN 接口层 (唯一持有 CAN 控制器, PDU 路由/发送确认/bus-off 恢复)
 ├── can_diag/               # 汽车诊断协议栈
 │   ├── isotp/              #   ISO 15765-2 传输层 (CAN 上的 ISO-TP)
 │   └── uds/                #   ISO 14229 应用层 (UDS 诊断服务, 基于 ISO-TP)
