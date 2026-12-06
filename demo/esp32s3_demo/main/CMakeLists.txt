@@ -8,6 +8,7 @@ set(DEMO_MODULES
     inmp441
     fct-protocol
     fault_log
+    canif
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
@@ -28,6 +29,7 @@ set(DEMO_BLE_SRCS
 idf_component_register(
     SRCS
         "main.c"
+        "canif_demo.c"
         "fct_demo.c"
         "inmp441_demo.c"
         ${DEMO_SRCS}
@@ -36,6 +38,7 @@ idf_component_register(
         "."
     PRIV_REQUIRES
         driver
+        esp_driver_twai
         esp_timer
         esp_system
         freertos
@@ -48,4 +51,10 @@ target_include_directories(${COMPONENT_LIB} PRIVATE
     "${DEMO_BLE_DIR}"
     "${DEMO_BLE_DIR}/stack"
     "${DEMO_BLE_DIR}/service"
+)
+
+# CanIf demo：TWAI 默认 GPIO21(TX)/GPIO22(RX)、500 kbps。
+# 单板自测使用 NO_ACK；接第二个 CAN 节点时改成 TWAI_MODE_NORMAL。
+target_compile_definitions(${COMPONENT_LIB} PRIVATE
+    CANIF_TWAI_MODE=TWAI_MODE_NO_ACK
 )

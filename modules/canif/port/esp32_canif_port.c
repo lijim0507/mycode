@@ -105,16 +105,6 @@ uint32_t canif_port_get_ms(void)
 }
 
 /**
- * @brief 延时指定毫秒
- *
- * @param ms 延时时间，单位毫秒
- */
-void canif_port_delay(uint32_t ms)
-{
-    vTaskDelay(pdMS_TO_TICKS(ms));
-}
-
-/**
  * @brief 初始化 CanIf 互斥锁
  *
  * @return 0 成功；-1 互斥锁创建失败
@@ -149,28 +139,6 @@ void canif_port_unlock(void)
     {
         (void)xSemaphoreGive(g_canif_lock);
     }
-}
-
-/**
- * @brief 创建 CanIf 后台任务
- *
- * @param task 任务入口
- * @param arg 任务参数
- * @param name 任务名称
- * @param stack_depth 栈大小，单位字节
- * @param priority 任务优先级
- * @return 0 成功；-1 任务创建失败
- */
-int canif_port_task_create(void (*task)(void *), void *arg,
-                           const char *name,
-                           uint32_t stack_depth, uint32_t priority)
-{
-    if (xTaskCreate(task, name, stack_depth, arg, priority, NULL) != pdPASS)
-    {
-        return -1;
-    }
-
-    return 0;
 }
 
 /****************************************************************************/

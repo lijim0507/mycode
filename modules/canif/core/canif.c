@@ -10,7 +10,7 @@
 /*
  * CanIf 核心：
  * - 每个 canif_t 管理一个 CAN 控制器实例
- * - 后台任务负责 RX 分发、TX 队列和 bus-off 恢复
+ * - 使用者周期调用 canif_poll() 完成 RX 分发、TX 队列和 bus-off 恢复
  * - port 层只提供硬件收发、状态和恢复原语
  */
 
@@ -26,7 +26,6 @@
 /*                         Prototypes Of Local Functions                    */
 /****************************************************************************/
 
-static void canif_task(void *arg);
 static int canif_validate_config(const canif_config_t *config);
 static int canif_tx_process(canif_t *canif);
 static int canif_tx_push(canif_t *canif, const canif_tx_request_t *request);
@@ -51,7 +50,7 @@ static canif_t g_default_canif;
  * @param canif CanIf 实例指针
  * @param config 配置表指针，生命周期必须覆盖实例运行期
  * @return CANIF_OK 成功；CANIF_ERR_PARAM 实例、配置或 port 接口无效；
- *         CANIF_ERR_DRIVER 互斥锁、port 初始化或任务创建失败
+ *         CANIF_ERR_DRIVER 互斥锁或 port 初始化失败
  */
 int canif_init(canif_t *canif, const canif_config_t *config)
 {
@@ -63,7 +62,7 @@ int canif_init(canif_t *canif, const canif_config_t *config)
         return CANIF_ERR_PARAM;
     }
 
-    /* 已初始化则直接返回，避免重复创建后台任务 */
+    /* 已初始化则直接返回 */
     if (canif->initialized)
     {
         return CANIF_OK;
@@ -117,24 +116,6 @@ int canif_init(canif_t *canif, const canif_config_t *config)
     canif->pdu_mode = CANIF_PDU_MODE_ONLINE;
     canif->initialized = 1;
 
-    /* 任务创建失败时回滚控制器初始化 */
-    if (canif_port_task_create(canif_task, canif, "canif",
-                               CANIF_TASK_STACK, CANIF_TASK_PRIO) != 0)
-    {
-        canif->initialized = 0;
-        canif->state = CANIF_STATE_STOPPED;
-
-        /* 只有 port 提供 deinit 时才回滚硬件 */
-        if (canif->port->ops->deinit != NULL)
-        {
-            (void)canif->port->ops->deinit(canif->port->ctx);
-        }
-
-        canif->config = NULL;
-        canif->port = NULL;
-        return CANIF_ERR_DRIVER;
-    }
-
     return CANIF_OK;
 }
 
@@ -143,7 +124,7 @@ int canif_init(canif_t *canif, const canif_config_t *config)
  *
  * @param config 配置表指针
  * @return CANIF_OK 成功；CANIF_ERR_PARAM 配置或 port 接口无效；
- *         CANIF_ERR_DRIVER 互斥锁、port 初始化或任务创建失败
+ *         CANIF_ERR_DRIVER 互斥锁或 port 初始化失败
  */
 int canif_init_default(const canif_config_t *config)
 {
@@ -158,6 +139,57 @@ int canif_init_default(const canif_config_t *config)
 canif_t *canif_default(void)
 {
     return &g_default_canif;
+}
+
+/**
+ * @brief 非阻塞单步服务
+ *
+ * @param canif CanIf 实例指针
+ * @return >=0 本轮处理的 RX 帧数；CANIF_ERR_STATE 实例未初始化；
+ *         CANIF_ERR_DRIVER port 接收错误
+ */
+int canif_poll(canif_t *canif)
+{
+    canif_port_frame_t frame;
+    uint16_t rx_count;
+    uint16_t index;
+    int ret;
+    int result;
+
+    if (canif == NULL || !canif->initialized)
+    {
+        return CANIF_ERR_STATE;
+    }
+
+    result = CANIF_OK;
+    rx_count = 0;
+
+    do
+    {
+        ret = canif->port->ops->receive(canif->port->ctx, &frame, 0);
+        if (ret > 0)
+        {
+            canif_rx_indication(canif, &frame);
+            rx_count++;
+        }
+        else if (ret < 0)
+        {
+            result = CANIF_ERR_DRIVER;
+            break;
+        }
+    } while (ret > 0 && rx_count < CANIF_RX_BURST);
+
+    canif_bus_service(canif);
+
+    for (index = 0; index < CANIF_TX_QUEUE_SIZE; index++)
+    {
+        if (canif_tx_process(canif) != 1)
+        {
+            break;
+        }
+    }
+
+    return (result < 0) ? result : (int)rx_count;
 }
 
 /**
@@ -649,44 +681,6 @@ void canif_controller_bus_off(canif_t *canif)
 /****************************************************************************/
 
 /**
- * @brief CanIf 后台任务
- *
- * @param arg CanIf 实例指针
- */
-static void canif_task(void *arg)
-{
-    canif_t *canif;
-    canif_port_frame_t frame;
-    uint16_t tx_processed;
-    int ret;
-
-    canif = (canif_t *)arg;
-
-    /* 先收帧，再处理总线状态，最后尽量排空 Tx 队列 */
-    while (1)
-    {
-        ret = canif->port->ops->receive(canif->port->ctx, &frame, CANIF_RX_TIMEOUT_MS);
-        if (ret > 0)
-        {
-            canif_rx_indication(canif, &frame);
-        }
-        else if (ret < 0)
-        {
-            canif_port_delay(1);
-        }
-
-        canif_bus_service(canif);
-
-        tx_processed = 0;
-        while (tx_processed < CANIF_TX_QUEUE_SIZE &&
-               canif_tx_process(canif) == 1)
-        {
-            tx_processed++;
-        }
-    }
-}
-
-/**
  * @brief 校验配置表中的 PDU 参数
  *
  * @param config 配置表指针
@@ -754,7 +748,7 @@ static int canif_validate_config(const canif_config_t *config)
  * @brief 处理一次 Tx 队列
  *
  * @param canif CanIf 实例指针
- * @note confirm 回调在 CanIf 后台任务上下文执行。
+ * @note confirm 回调在调用 canif_poll() 的上下文执行。
  * @return 1 已处理一帧，0 队列为空或控制器忙
  */
 static int canif_tx_process(canif_t *canif)
