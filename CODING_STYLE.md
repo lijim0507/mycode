@@ -510,3 +510,39 @@ ISOTP_ESP32_TWAI_TX_GPIO
 2. 修改旧代码时，优先保持模块局部一致。
 3. 不因命名规范做全仓库无关重命名。
 4. 需要破坏 API 的命名调整时，应由用户明确要求。
+
+## 17. 注释与逻辑分叉
+
+在逻辑分叉处需要添加相对简明的注释，并说明相关变量的作用。
+
+要求：
+
+- `if` / `else if` / `else` / `switch` 的每个分支：注释说明进入该分支的条件或该分支处理的情况，不要只复述代码。
+- 状态机、协议解析、错误处理、超时重试和边界判断：注释说明为什么这样处理，以及分支后的结果。
+- 循环中的 `break`、`continue` 和提前 `return`：注释说明触发原因。
+- 变量：对参与分支判断、保存中间状态或跨分支使用的变量，在声明处或首次使用前说明其含义、单位、有效范围或生命周期。
+- 注释保持简明，一到两行说明意图即可；显而易见的赋值不需要逐行注释。
+
+示例：
+
+```c
+uint8_t frame_type = frame->data[0] >> 4;   /* 高 4 位：ISO-TP 帧类型 */
+uint16_t payload_len = frame->dlc - 1;      /* 去掉帧类型字节后的有效负载长度，单位：字节 */
+
+switch (frame_type)
+{
+    case ISOTP_FRAME_SINGLE:
+        /* 单帧：完整报文已在当前帧内，直接提交上层 */
+        isotp_handle_single(frame, payload_len);
+        break;
+
+    case ISOTP_FRAME_FIRST:
+        /* 首帧：保存报文总长度，后续等待连续帧 */
+        isotp_start_receive(frame, payload_len);
+        break;
+
+    default:
+        /* 其他帧类型不在这里处理，避免误判为有效报文 */
+        break;
+}
+```

@@ -36,6 +36,14 @@ Below is short explanation of remaining files in the project folder.
 
 For more information on structure and contents of ESP-IDF projects, please refer to Section [Build System](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/build-system.html) of the ESP-IDF Programming Guide.
 
+## 贡献指南
+
+提交代码前请阅读 [CODING_STYLE.md](CODING_STYLE.md)，并至少遵守以下要求：
+
+- 在逻辑分叉处（`if` / `else` / `switch`、状态机、错误处理、超时重试、边界判断）添加相对简明的注释，说明分支条件或处理目的。
+- 对参与分支判断、保存中间状态或跨分支使用的变量，在声明处或首次使用前说明其含义、单位、有效范围或生命周期。
+- 注释保持简明，不逐行复述代码。
+
 ## Troubleshooting
 
 * Program upload failure
