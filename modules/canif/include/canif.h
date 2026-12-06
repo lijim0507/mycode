@@ -164,8 +164,7 @@ typedef struct
 /**
  * @brief CanIf 实例
  *
- * 每个 CAN 控制器一个实例；默认实例由 canif_default() 返回。
- * 模块状态放在实例内，默认实例仅用于单控制器兼容。
+ * 每个 CAN 控制器一个实例，模块状态放在实例内。
  * 一个实例只能有一个 poll owner。
  * 实例必须先清零再传给 canif_init()。
  */
@@ -228,22 +227,6 @@ typedef struct
  *         CANIF_ERR_DRIVER 互斥锁或 port 初始化失败
  */
 int canif_init(canif_t *canif, const canif_config_t *config);
-
-/**
- * @brief 初始化默认 CanIf 实例
- *
- * @param config 配置表指针
- * @return CANIF_OK 成功；CANIF_ERR_PARAM 配置或 port 接口无效；
- *         CANIF_ERR_DRIVER 互斥锁或 port 初始化失败
- */
-int canif_init_default(const canif_config_t *config);
-
-/**
- * @brief 获取默认 CanIf 实例
- *
- * @return 默认实例指针
- */
-canif_t *canif_default(void);
 
 /**
  * @brief 非阻塞单步服务

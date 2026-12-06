@@ -38,8 +38,6 @@ static void canif_bus_service(canif_t *canif);
 /*                          Global Variables                                */
 /****************************************************************************/
 
-static canif_t g_default_canif;
-
 /****************************************************************************/
 /*                          Exported Functions                              */
 /****************************************************************************/
@@ -117,28 +115,6 @@ int canif_init(canif_t *canif, const canif_config_t *config)
     canif->initialized = 1;
 
     return CANIF_OK;
-}
-
-/**
- * @brief 初始化默认 CanIf 实例
- *
- * @param config 配置表指针
- * @return CANIF_OK 成功；CANIF_ERR_PARAM 配置或 port 接口无效；
- *         CANIF_ERR_DRIVER 互斥锁或 port 初始化失败
- */
-int canif_init_default(const canif_config_t *config)
-{
-    return canif_init(&g_default_canif, config);
-}
-
-/**
- * @brief 获取默认 CanIf 实例
- *
- * @return 默认实例指针
- */
-canif_t *canif_default(void)
-{
-    return &g_default_canif;
 }
 
 /**

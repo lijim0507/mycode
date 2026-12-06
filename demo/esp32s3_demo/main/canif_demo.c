@@ -14,6 +14,7 @@
 #include "esp_timer.h"
 
 #include "canif.h"
+#include "canif_port.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -113,9 +114,8 @@ static const canif_tx_pdu_t g_tx_pdus[] =
     },
 };
 
-static const canif_config_t g_canif_config =
+static canif_config_t g_canif_config =
 {
-    .port     = NULL, /* 使用 canif_port_get_driver() 的平台默认控制器 */
     .rx_table = g_rx_pdus,
     .rx_count = (uint16_t)(sizeof(g_rx_pdus) / sizeof(g_rx_pdus[0])),
     .tx_table = g_tx_pdus,
@@ -130,11 +130,19 @@ static const canif_config_t g_canif_config =
 /**
  * @brief 启动 CanIf 演示
  *
- * @return 0 成功；-1 canif_init 失败；-2 任务创建失败
+ * @return 0 成功；-1 获取 port 或 canif_init 失败；-2 任务创建失败
  */
 int canif_demo_start(void)
 {
     int ret;
+
+    /* 显式把平台默认 port 赋给 demo 的配置，不再依赖 CanIf 内部默认实例 */
+    g_canif_config.port = canif_port_get_driver();
+    if (g_canif_config.port == NULL)
+    {
+        ESP_LOGE(TAG, "canif_port_get_driver returned NULL");
+        return -1;
+    }
 
     ret = canif_init(&g_canif, &g_canif_config);
     if (ret != CANIF_OK)

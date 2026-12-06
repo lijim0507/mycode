@@ -26,6 +26,7 @@ extern "C" {
  *
  * 初始化 CanIf 并注册 Rx/Tx PDU 表。CanIf 本身不创建任务；demo 自己创建一个
  * 5 ms 周期的 poll 任务，在任务里调用 canif_poll()：
+ * - port 由 demo 显式赋值为 canif_port_get_driver()
  * - 每 1 s 发送 0x180 状态帧
  * - 每 5 s 注入 0x100 广播帧和 0x200 命令帧，命令帧触发 0x201 响应
  * - 每 10 s 在 ONLINE / TX_OFFLINE 之间切换，演示 PDU 模式
@@ -34,7 +35,7 @@ extern "C" {
  * TWAI_MODE_NORMAL。TWAI 默认 500 kbps、GPIO21(TX)/GPIO22(RX)，
  * 可在 canif port 的编译宏中覆盖。
  *
- * @return 0 成功；-1 canif_init 失败；-2 任务创建失败
+ * @return 0 成功；-1 获取 port 或 canif_init 失败；-2 任务创建失败
  */
 int canif_demo_start(void);
 
