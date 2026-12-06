@@ -4,7 +4,7 @@
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
-#include "can_port.h"
+#include "canif_port_types.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,59 +14,75 @@ extern "C" {
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* 总线事件位图，由 canif_port_take_events() 返回 */
-#define CANIF_PORT_EVENT_TX_OK     (1U << 0)   /* 最近一帧发送成功 */
-#define CANIF_PORT_EVENT_TX_FAIL   (1U << 1)   /* 最近一帧发送失败（无应答等） */
-#define CANIF_PORT_EVENT_BUS_OFF   (1U << 2)   /* 控制器处于 bus-off */
+/****************************************************************************/
+/*                              Typedefs                                    */
+/****************************************************************************/
+
+/****************************************************************************/
+/*                          Exported Variables                              */
+/****************************************************************************/
 
 /****************************************************************************/
 /*                         Exported Functions                               */
 /****************************************************************************/
 
 /**
- * @brief 获取平台 CAN 驱动实例
+ * @brief 获取平台默认 CAN 控制器实例
+ *
+ * @note 返回静态实例；同一硬件控制器只能被一个 CanIf 实例初始化。
+ *       多控制器场景请为每个控制器提供独立的 canif_port_t。
+ *
+ * @return CAN 控制器实例指针
  */
-const can_port_driver_t *canif_port_get_driver(void);
+const canif_port_t *canif_port_get_driver(void);
 
 /**
- * @brief 单调毫秒时钟，供 bus-off 恢复计时
+ * @brief 获取单调毫秒时钟
+ *
+ * @return 毫秒计数
  */
 uint32_t canif_port_get_ms(void);
 
 /**
- * @brief 创建总线内部任务
+ * @brief 延时指定毫秒
  *
- * @param stack_depth 栈大小，单位由平台决定（ESP-IDF 为字节）
- * @return 0 成功，负值失败
+ * @param ms 延时时间，单位毫秒
+ */
+void canif_port_delay(uint32_t ms);
+
+/**
+ * @brief 初始化 CanIf 互斥锁
+ *
+ * @note 多次调用应保持幂等。
+ *
+ * @return 0 成功；-1 互斥锁创建失败
+ */
+int canif_port_lock_init(void);
+
+/**
+ * @brief 获取 CanIf 互斥锁
+ */
+void canif_port_lock(void);
+
+/**
+ * @brief 释放 CanIf 互斥锁
+ */
+void canif_port_unlock(void);
+
+/**
+ * @brief 创建 CanIf 后台任务
+ *
+ * @param task 任务入口
+ * @param arg 任务参数
+ * @param name 任务名称
+ * @param stack_depth 栈大小，单位由平台决定
+ * @param priority 任务优先级
+ * @note ESP-IDF 下 stack_depth 按字节计。
+ * @return 0 成功；-1 任务创建失败
  */
 int canif_port_task_create(void (*task)(void *), void *arg,
                            const char *name,
                            uint32_t stack_depth, uint32_t priority);
-
-/**
- * @brief 取一次总线事件（非阻塞），返回值是 CANIF_PORT_EVENT_* 的位或
- */
-uint32_t canif_port_take_events(void);
-
-/**
- * @brief 推进一次 bus-off 恢复
- *
- * @return 0 控制器已恢复运行；1 仍在恢复中；负值失败
- */
-int canif_port_recover(void);
-
-/**
- * @brief 启动 / 停止控制器
- *
- * @param start 非 0 启动，0 停止
- */
-int canif_port_set_controller(int start);
-
-/**
- * @brief 互斥锁，保护发送确认队列与控制器状态
- */
-void canif_port_lock(void);
-void canif_port_unlock(void);
 
 #ifdef __cplusplus
 }
