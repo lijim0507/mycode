@@ -10,11 +10,20 @@ extern "C" {
 
 #include "isotp_config.h"
 #include "isotp_defines.h"
-#include "can_port.h"
 
 /****************************************************************************/
 /*								Typedefs									*/
 /****************************************************************************/
+
+/**
+ * @brief ISO-TP 底层 CAN 发送函数
+ *
+ * @param id CAN 仲裁 ID
+ * @param data 数据指针
+ * @param len 数据长度
+ * @return 0 成功，负值失败
+ */
+typedef int (*isotp_send_fn_t)(uint32_t id, const uint8_t *data, uint8_t len);
 
 typedef void (*isotp_recv_cb_t)(uint8_t *data, uint16_t len);
 
@@ -63,16 +72,16 @@ typedef struct
 /****************************************************************************/
 
 /**
- * @brief 使用指定 port 驱动初始化 ISO-TP 模块
+ * @brief 使用发送回调初始化 ISO-TP 模块
  *
- * @param driver  port 驱动指针（send 和 receive 不可为 NULL）
+ * @param send    CAN 发送函数（不可为 NULL）
  * @param get_ms  系统毫秒时钟函数（不可为 NULL，用于超时计时）
  * @param debug   调试输出函数（可为 NULL 关闭调试）
  * @return int    ISOTP_RET_OK 成功，ISOTP_RET_ERROR 失败
  */
-int  isotp_init_with_driver(const can_port_driver_t *driver,
-                             uint32_t (*get_ms)(void),
-                             void (*debug)(const char *message, ...));
+int  isotp_init_with_send(isotp_send_fn_t send,
+                          uint32_t (*get_ms)(void),
+                          void (*debug)(const char *message, ...));
 
 /**
  * @brief 反初始化 ISO-TP 模块，释放 port 层资源

@@ -30,7 +30,7 @@ extern "C" {
 /****************************************************************************/
 
 /*
- * can_port_driver_t 仍由 modules/port demo/can_port.h 提供，供 ISO-TP/ODrive 使用；
+ * can_port_driver_t 仍由 modules/port demo/can_port.h 提供，供 ODrive 使用；
  * CanIf 使用 canif_port_t 作为多实例硬件接口，避免重复定义 can_port_driver_t。
  */
 

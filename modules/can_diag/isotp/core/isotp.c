@@ -37,7 +37,7 @@ static void isotp_debug(const char *message);
 /****************************************************************************/
 /*							Global Variables								*/
 /****************************************************************************/
-static const can_port_driver_t *g_isotp_driver;
+static isotp_send_fn_t g_isotp_send_fn;
 static uint32_t (*g_isotp_get_ms)(void);
 static void     (*g_isotp_debug_fn)(const char *message, ...);
 
@@ -116,7 +116,7 @@ static int isotp_send_flow_control(isotp_handle_t *handle, uint8_t flow_status, 
     isotp_can_message_t message;
     int ret;
 
-    if (!g_isotp_driver || !g_isotp_driver->send)
+    if (!g_isotp_send_fn)
     {
         return ISOTP_RET_ERROR;
     }
@@ -130,9 +130,9 @@ static int isotp_send_flow_control(isotp_handle_t *handle, uint8_t flow_status, 
     /* send message */
 #ifdef ISO_TP_FRAME_PADDING
     (void)memset(message.as.flow_control.reserve, 0, sizeof(message.as.flow_control.reserve));
-    ret = g_isotp_driver->send(handle->send_arbitration_id, message.as.data_array.ptr, sizeof(message));
+    ret = g_isotp_send_fn(handle->send_arbitration_id, message.as.data_array.ptr, sizeof(message));
 #else
-    ret = g_isotp_driver->send(handle->send_arbitration_id, message.as.data_array.ptr, 3);
+    ret = g_isotp_send_fn(handle->send_arbitration_id, message.as.data_array.ptr, 3);
 #endif
 
     return ret;
@@ -150,7 +150,7 @@ static int isotp_send_single_frame(isotp_handle_t *handle, uint32_t id)
     isotp_can_message_t message;
     int ret;
 
-    if (!g_isotp_driver || !g_isotp_driver->send)
+    if (!g_isotp_send_fn)
     {
         return ISOTP_RET_ERROR;
     }
@@ -166,9 +166,9 @@ static int isotp_send_single_frame(isotp_handle_t *handle, uint32_t id)
     /* send message */
 #ifdef ISO_TP_FRAME_PADDING
     (void)memset(message.as.single_frame.data + handle->send_size, 0, sizeof(message.as.single_frame.data) - handle->send_size);
-    ret = g_isotp_driver->send(id, message.as.data_array.ptr, sizeof(message));
+    ret = g_isotp_send_fn(id, message.as.data_array.ptr, sizeof(message));
 #else
-    ret = g_isotp_driver->send(id, message.as.data_array.ptr, handle->send_size + 1);
+    ret = g_isotp_send_fn(id, message.as.data_array.ptr, handle->send_size + 1);
 #endif
 
     return ret;
@@ -186,7 +186,7 @@ static int isotp_send_first_frame(isotp_handle_t *handle, uint32_t id)
     isotp_can_message_t message;
     int ret;
 
-    if (!g_isotp_driver || !g_isotp_driver->send)
+    if (!g_isotp_send_fn)
     {
         return ISOTP_RET_ERROR;
     }
@@ -201,7 +201,7 @@ static int isotp_send_first_frame(isotp_handle_t *handle, uint32_t id)
     (void)memcpy(message.as.first_frame.data, handle->send_buffer, sizeof(message.as.first_frame.data));
 
     /* send message */
-    ret = g_isotp_driver->send(id, message.as.data_array.ptr, sizeof(message));
+    ret = g_isotp_send_fn(id, message.as.data_array.ptr, sizeof(message));
     if (ISOTP_RET_OK == ret)
     {
         handle->send_offset += sizeof(message.as.first_frame.data);
@@ -223,7 +223,7 @@ static int isotp_send_consecutive_frame(isotp_handle_t *handle)
     uint16_t data_length;
     int ret;
 
-    if (!g_isotp_driver || !g_isotp_driver->send)
+    if (!g_isotp_send_fn)
     {
         return ISOTP_RET_ERROR;
     }
@@ -244,9 +244,9 @@ static int isotp_send_consecutive_frame(isotp_handle_t *handle)
     /* send message */
 #ifdef ISO_TP_FRAME_PADDING
     (void)memset(message.as.consecutive_frame.data + data_length, 0, sizeof(message.as.consecutive_frame.data) - data_length);
-    ret = g_isotp_driver->send(handle->send_current_id, message.as.data_array.ptr, sizeof(message));
+    ret = g_isotp_send_fn(handle->send_current_id, message.as.data_array.ptr, sizeof(message));
 #else
-    ret = g_isotp_driver->send(handle->send_current_id, message.as.data_array.ptr, data_length + 1);
+    ret = g_isotp_send_fn(handle->send_current_id, message.as.data_array.ptr, data_length + 1);
 #endif
     if (ISOTP_RET_OK == ret)
     {
@@ -587,26 +587,28 @@ static void isotp_rx_process(isotp_handle_t *handle, uint8_t *data, uint8_t len)
 /****************************************************************************/
 
 /**
- * @brief 使用指定 port 驱动初始化 ISO-TP 模块
+ * @brief 使用发送回调初始化 ISO-TP 模块
  *
- * @param driver port 驱动指针，send 和 get_ms 不可为 NULL
+ * @param send CAN 发送函数，不可为 NULL
+ * @param get_ms 系统毫秒时钟函数，不可为 NULL
+ * @param debug 调试输出函数，可为 NULL
  * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 失败
  */
-int isotp_init_with_driver(const can_port_driver_t *driver,
-                             uint32_t (*get_ms)(void),
-                             void (*debug)(const char *message, ...))
+int isotp_init_with_send(isotp_send_fn_t send,
+                         uint32_t (*get_ms)(void),
+                         void (*debug)(const char *message, ...))
 {
-    if (!driver || !driver->send || !driver->receive || !get_ms)
+    if (!send || !get_ms)
     {
         return ISOTP_RET_ERROR;
     }
 
-    if (g_isotp_driver)
+    if (g_isotp_send_fn)
     {
         isotp_deinit();
     }
 
-    g_isotp_driver   = driver;
+    g_isotp_send_fn  = send;
     g_isotp_get_ms   = get_ms;
     g_isotp_debug_fn = debug;
 
@@ -620,7 +622,7 @@ int isotp_init_with_driver(const can_port_driver_t *driver,
  */
 int isotp_deinit(void)
 {
-    g_isotp_driver = NULL;
+    g_isotp_send_fn = NULL;
 
     return ISOTP_RET_OK;
 }
@@ -800,7 +802,7 @@ void isotp_poll(isotp_handle_t *handle)
     int ret;
     uint32_t now;
 
-    if (handle == NULL || !g_isotp_driver)
+    if (handle == NULL || !g_isotp_send_fn)
     {
         return;
     }
