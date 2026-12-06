@@ -9,6 +9,7 @@ set(DEMO_MODULES
     fct-protocol
     fault_log
     canif
+    can_diag
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")

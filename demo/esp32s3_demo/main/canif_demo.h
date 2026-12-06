@@ -29,13 +29,14 @@ extern "C" {
  * - port 由 demo 显式赋值为 canif_port_get_driver()
  * - 每 1 s 发送 0x180 状态帧
  * - 每 5 s 注入 0x100 广播帧和 0x200 命令帧，命令帧触发 0x201 响应
- * - 每 10 s 在 ONLINE / TX_OFFLINE 之间切换，演示 PDU 模式
+ * - 0x7E0/0x7E8 接入 ISO-TP + UDS，每 20 s 自动注入 TesterPresent
+ * - UDS 0x28 通信控制映射到 CanIf PDU 模式
  *
  * 单板自测时 CMake 使用 TWAI_MODE_NO_ACK；接第二个 CAN 节点时改为
  * TWAI_MODE_NORMAL。TWAI 默认 500 kbps、GPIO21(TX)/GPIO22(RX)，
  * 可在 canif port 的编译宏中覆盖。
  *
- * @return 0 成功；-1 获取 port 或 canif_init 失败；-2 任务创建失败
+ * @return 0 成功；-1 获取 port、canif_init 或 UDS 初始化失败；-2 任务创建失败
  */
 int canif_demo_start(void);
 

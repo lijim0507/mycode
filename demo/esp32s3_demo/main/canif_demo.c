@@ -15,6 +15,9 @@
 
 #include "canif.h"
 #include "canif_port.h"
+#include "isotp.h"
+#include "uds.h"
+#include "uds_port.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -27,12 +30,14 @@
 
 #define CANIF_DEMO_TX_PERIOD_MS       1000
 #define CANIF_DEMO_FAKE_RX_PERIOD_MS  5000
-#define CANIF_DEMO_MODE_TOGGLE_MS     10000
+#define CANIF_DEMO_UDS_TEST_PERIOD_MS 20000
 
 #define CANIF_DEMO_RX_BROADCAST_ID  0x100U
 #define CANIF_DEMO_TX_STATUS_ID     0x180U
 #define CANIF_DEMO_RX_COMMAND_ID    0x200U
 #define CANIF_DEMO_TX_RESPONSE_ID   0x201U
+#define CANIF_DEMO_RX_UDS_ID        0x7E0U
+#define CANIF_DEMO_TX_UDS_ID        0x7E8U
 
 #define CANIF_DEMO_PDU_STATUS       0U
 #define CANIF_DEMO_PDU_RESPONSE     1U
@@ -47,12 +52,17 @@
 static void canif_demo_task(void *param);
 static void canif_demo_send_status(void);
 static void canif_demo_inject_fake_rx(void);
-static void canif_demo_toggle_pdu_mode(void);
+static void canif_demo_inject_uds_request(void);
+static void canif_demo_uds_comm_control(uint8_t sub_func, uint8_t comm_type);
 static void canif_demo_rx_broadcast(void *user_data,
                                     const canif_port_frame_t *frame);
 static void canif_demo_rx_command(void *user_data,
                                   const canif_port_frame_t *frame);
+static void canif_demo_rx_uds(void *user_data,
+                              const canif_port_frame_t *frame);
 static void canif_demo_tx_confirm(void *user_data, uint8_t pdu_id, int result);
+static int  canif_demo_uds_init(void);
+static int  canif_demo_isotp_send(uint32_t id, const uint8_t *data, uint8_t len);
 
 /****************************************************************************/
 /*                          Global Variables                                */
@@ -61,14 +71,21 @@ static canif_t  g_canif;
 static uint32_t g_now_ms;
 static uint32_t g_last_tx_ms;
 static uint32_t g_last_fake_rx_ms;
-static uint32_t g_last_mode_toggle_ms;
+static uint32_t g_last_uds_test_ms;
 static uint32_t g_tx_ok_count;
 static uint32_t g_tx_err_count;
 static uint32_t g_rx_count;
 static uint8_t  g_tx_seq;
 static uint8_t  g_poll_error;
 
-/* 0x100：广播帧，只打印；0x200：命令帧，触发 0x201 响应 */
+static const uds_config_t g_uds_config =
+{
+    .request_can_id  = CANIF_DEMO_RX_UDS_ID,
+    .response_can_id = CANIF_DEMO_TX_UDS_ID,
+    .comm_control    = canif_demo_uds_comm_control,
+};
+
+/* 0x100：广播；0x200：命令；0x7E0：UDS 诊断请求 */
 static const canif_rx_pdu_t g_rx_pdus[] =
 {
     {
@@ -87,6 +104,15 @@ static const canif_rx_pdu_t g_rx_pdus[] =
         .dlc       = 0,
         .always_on = 1,
         .handler   = canif_demo_rx_command,
+        .user_data = NULL,
+    },
+    {
+        .can_id    = CANIF_DEMO_RX_UDS_ID,
+        .can_mask  = 0x7FFU,
+        .id_type   = CANIF_PORT_ID_STANDARD,
+        .dlc       = 0,
+        .always_on = 1,
+        .handler   = canif_demo_rx_uds,
         .user_data = NULL,
     },
 };
@@ -130,7 +156,7 @@ static canif_config_t g_canif_config =
 /**
  * @brief 启动 CanIf 演示
  *
- * @return 0 成功；-1 获取 port 或 canif_init 失败；-2 任务创建失败
+ * @return 0 成功；-1 获取 port、canif_init 或 UDS 初始化失败；-2 任务创建失败
  */
 int canif_demo_start(void)
 {
@@ -151,6 +177,14 @@ int canif_demo_start(void)
         return -1;
     }
 
+    ret = canif_demo_uds_init();
+    if (ret != 0)
+    {
+        ESP_LOGE(TAG, "canif_demo_uds_init failed");
+        (void)canif_set_controller_mode(&g_canif, CANIF_CONTROLLER_STOPPED);
+        return -1;
+    }
+
     if (xTaskCreate(canif_demo_task, "canif_demo", CANIF_DEMO_TASK_STACK,
                     NULL, CANIF_DEMO_TASK_PRIO, NULL) != pdPASS)
     {
@@ -162,7 +196,8 @@ int canif_demo_start(void)
     ESP_LOGI(TAG, "started: status=0x%03X broadcast=0x%03X command=0x%03X response=0x%03X",
              CANIF_DEMO_TX_STATUS_ID, CANIF_DEMO_RX_BROADCAST_ID,
              CANIF_DEMO_RX_COMMAND_ID, CANIF_DEMO_TX_RESPONSE_ID);
-    ESP_LOGI(TAG, "timing: poll 5ms, status 1s, fake rx 5s, pdu mode toggle 10s");
+    ESP_LOGI(TAG, "UDS: request=0x7E0 response=0x7E8, tester present test 20s");
+    ESP_LOGI(TAG, "timing: poll 5ms, status 1s, fake rx 5s; pdu mode by UDS 0x28");
     ESP_LOGI(TAG, "TWAI default 500 kbps, GPIO21/22; mode set by CANIF_TWAI_MODE");
 
     return 0;
@@ -175,7 +210,7 @@ int canif_demo_start(void)
 /**
  * @brief CanIf 演示任务（使用者自己的 poll 任务）
  *
- * 每 5 ms 调一次 canif_poll()，同时推进状态帧、模拟 RX 和 PDU 模式切换。
+ * 每 5 ms 调一次 canif_poll()，同时推进 UDS、状态帧和模拟 RX。
  *
  * @param param 未使用
  */
@@ -185,20 +220,16 @@ static void canif_demo_task(void *param)
 
     (void)param;
 
-    g_last_tx_ms          = g_now_ms;
-    g_last_fake_rx_ms     = g_now_ms;
-    g_last_mode_toggle_ms = g_now_ms;
+    g_last_tx_ms       = g_now_ms;
+    g_last_fake_rx_ms  = g_now_ms;
+    g_last_uds_test_ms = g_now_ms;
 
     for (;;)
     {
         vTaskDelay(pdMS_TO_TICKS(CANIF_DEMO_TICK_MS));
         g_now_ms += CANIF_DEMO_TICK_MS;
 
-        if ((g_now_ms - g_last_mode_toggle_ms) >= CANIF_DEMO_MODE_TOGGLE_MS)
-        {
-            g_last_mode_toggle_ms = g_now_ms;
-            canif_demo_toggle_pdu_mode();
-        }
+        uds_poll();
 
         if ((g_now_ms - g_last_tx_ms) >= CANIF_DEMO_TX_PERIOD_MS)
         {
@@ -210,6 +241,12 @@ static void canif_demo_task(void *param)
         {
             g_last_fake_rx_ms = g_now_ms;
             canif_demo_inject_fake_rx();
+        }
+
+        if ((g_now_ms - g_last_uds_test_ms) >= CANIF_DEMO_UDS_TEST_PERIOD_MS)
+        {
+            g_last_uds_test_ms = g_now_ms;
+            canif_demo_inject_uds_request();
         }
 
         ret = canif_poll(&g_canif);
@@ -313,33 +350,65 @@ static void canif_demo_inject_fake_rx(void)
 }
 
 /**
- * @brief 在 ONLINE / TX_OFFLINE 之间切换 PDU 模式
+ * @brief 注入一帧 UDS TesterPresent 请求
+ *
+ * ISO-TP 单帧格式：[0x02, 0x3E, 0x00]
  */
-static void canif_demo_toggle_pdu_mode(void)
+static void canif_demo_inject_uds_request(void)
 {
-    canif_status_t   status;
-    canif_pdu_mode_t next_mode;
-    int              ret;
+    canif_port_frame_t frame;
 
-    ret = canif_get_status(&g_canif, &status);
-    if (ret != CANIF_OK)
+    (void)memset(&frame, 0, sizeof(frame));
+    frame.id         = CANIF_DEMO_RX_UDS_ID;
+    frame.id_type    = CANIF_PORT_ID_STANDARD;
+    frame.frame_type = CANIF_PORT_FRAME_DATA;
+    frame.dlc        = 3;
+    frame.data[0]    = 0x02U; /* ISO-TP single frame, payload length 2 */
+    frame.data[1]    = 0x3EU; /* UDS TesterPresent */
+    frame.data[2]    = 0x00U;
+
+    ESP_LOGI(TAG, "inject UDS TesterPresent 0x%03X",
+             (unsigned int)frame.id);
+    canif_rx_indication(&g_canif, &frame);
+}
+
+/**
+ * @brief UDS 0x28 通信控制回调：映射到 CanIf PDU 模式
+ *
+ * @param sub_func 0x00=EnableRxTx, 0x01=EnableRxDisableTx, 0x03=DisableRxTx
+ * @param comm_type 通信类型
+ */
+static void canif_demo_uds_comm_control(uint8_t sub_func, uint8_t comm_type)
+{
+    canif_pdu_mode_t mode;
+    int ret;
+
+    switch (sub_func)
     {
-        ESP_LOGE(TAG, "get status failed: %d", ret);
+    case 0x00:
+        mode = CANIF_PDU_MODE_ONLINE;
+        break;
+    case 0x01:
+        mode = CANIF_PDU_MODE_TX_OFFLINE;
+        break;
+    case 0x03:
+        mode = CANIF_PDU_MODE_OFFLINE;
+        break;
+    default:
+        ESP_LOGW(TAG, "comm control sub=0x%02X type=0x%02X not supported",
+                 (unsigned int)sub_func, (unsigned int)comm_type);
         return;
     }
 
-    next_mode = (status.pdu_mode == CANIF_PDU_MODE_ONLINE) ?
-                CANIF_PDU_MODE_TX_OFFLINE : CANIF_PDU_MODE_ONLINE;
-
-    ret = canif_set_pdu_mode(&g_canif, next_mode);
+    ret = canif_set_pdu_mode(&g_canif, mode);
     if (ret != CANIF_OK)
     {
-        ESP_LOGE(TAG, "set pdu mode failed: %d", ret);
+        ESP_LOGE(TAG, "canif_set_pdu_mode failed: %d", ret);
         return;
     }
 
-    ESP_LOGI(TAG, "pdu mode -> %s",
-             (next_mode == CANIF_PDU_MODE_ONLINE) ? "ONLINE" : "TX_OFFLINE");
+    ESP_LOGI(TAG, "comm control sub=0x%02X type=0x%02X -> pdu_mode=%d",
+             (unsigned int)sub_func, (unsigned int)comm_type, (int)mode);
 }
 
 /**
@@ -409,6 +478,81 @@ static void canif_demo_rx_command(void *user_data,
 }
 
 /**
+ * @brief UDS 诊断帧接收回调
+ *
+ * @param user_data 未使用
+ * @param frame 接收帧
+ */
+static void canif_demo_rx_uds(void *user_data,
+                              const canif_port_frame_t *frame)
+{
+    (void)user_data;
+
+    ESP_LOGI(TAG, "rx UDS 0x%03X len=%u",
+             (unsigned int)frame->id, (unsigned int)frame->dlc);
+    uds_feed_can_message(frame->id, frame->data, frame->dlc);
+}
+
+/**
+ * @brief 初始化 demo 的 ISO-TP/UDS
+ *
+ * @return 0 成功；-1 初始化失败
+ */
+static int canif_demo_uds_init(void)
+{
+    if (isotp_init_with_send(canif_demo_isotp_send,
+                             canif_port_get_ms,
+                             NULL) != ISOTP_RET_OK)
+    {
+        ESP_LOGE(TAG, "isotp_init_with_send failed");
+        return -1;
+    }
+
+    if (uds_init(&g_uds_config) != 0)
+    {
+        ESP_LOGE(TAG, "uds_init failed");
+        (void)isotp_deinit();
+        return -1;
+    }
+
+    ESP_LOGI(TAG, "UDS ready: request=0x%03X response=0x%03X",
+             CANIF_DEMO_RX_UDS_ID, CANIF_DEMO_TX_UDS_ID);
+
+    return 0;
+}
+
+/**
+ * @brief ISO-TP 发送适配：把完整 CAN 帧交给 CanIf 原始发送队列
+ *
+ * @param id CAN 仲裁 ID
+ * @param data 数据指针
+ * @param len 数据长度
+ * @return 0 成功入队；-1 参数或发送失败
+ */
+static int canif_demo_isotp_send(uint32_t id, const uint8_t *data, uint8_t len)
+{
+    canif_port_frame_t frame;
+    int ret;
+
+    if (data == NULL || len > 8)
+    {
+        return -1;
+    }
+
+    (void)memset(&frame, 0, sizeof(frame));
+    frame.id         = id;
+    frame.id_type    = CANIF_PORT_ID_STANDARD;
+    frame.frame_type = CANIF_PORT_FRAME_DATA;
+    frame.dlc        = len;
+    (void)memcpy(frame.data, data, len);
+
+    ESP_LOGI(TAG, "tx UDS 0x%03X len=%u", (unsigned int)id, (unsigned int)len);
+
+    ret = canif_transmit_raw(&g_canif, &frame, 1);
+    return (ret == CANIF_OK) ? 0 : -1;
+}
+
+/**
  * @brief Tx 发送结果回调
  *
  * @param user_data 未使用
@@ -430,6 +574,96 @@ static void canif_demo_tx_confirm(void *user_data, uint8_t pdu_id, int result)
         ESP_LOGW(TAG, "tx confirm pdu=%u failed: %d",
                  (unsigned int)pdu_id, result);
     }
+}
+
+/****************************************************************************/
+/*                          UDS Port Implementation                         */
+/****************************************************************************/
+
+/**
+ * @brief 获取 Flash 扇区大小（demo 固定 4 KB）
+ *
+ * @param addr Flash 地址
+ * @return 扇区大小
+ */
+uint32_t uds_port_flash_get_sector_size(uint32_t addr)
+{
+    (void)addr;
+    return 4096U;
+}
+
+/**
+ * @brief demo 不支持 Flash 擦除
+ *
+ * @param addr 起始地址
+ * @param size 擦除大小
+ * @return -1
+ */
+int uds_port_flash_erase(uint32_t addr, uint32_t size)
+{
+    (void)addr;
+    (void)size;
+
+    ESP_LOGW(TAG, "flash erase not supported in demo");
+    return -1;
+}
+
+/**
+ * @brief demo 不支持 Flash 写入
+ *
+ * @param addr 起始地址
+ * @param data 数据指针
+ * @param len 数据长度
+ * @return -1
+ */
+int uds_port_flash_write(uint32_t addr, const uint8_t *data, uint32_t len)
+{
+    (void)addr;
+    (void)data;
+    (void)len;
+
+    ESP_LOGW(TAG, "flash write not supported in demo");
+    return -1;
+}
+
+/**
+ * @brief demo 不支持 Flash 校验
+ *
+ * @param addr 起始地址
+ * @param size 校验大小
+ * @param out_crc CRC 输出指针
+ * @return -1
+ */
+int uds_port_flash_verify(uint32_t addr, uint32_t size, uint32_t *out_crc)
+{
+    (void)addr;
+    (void)size;
+
+    if (out_crc != NULL)
+    {
+        *out_crc = 0;
+    }
+
+    ESP_LOGW(TAG, "flash verify not supported in demo");
+    return -1;
+}
+
+/**
+ * @brief ECU 复位请求（demo 只打印，不真正复位）
+ */
+void uds_port_ecu_reset(void)
+{
+    ESP_LOGW(TAG, "ECU reset requested; demo ignores reset");
+}
+
+/**
+ * @brief DTC 设置控制（demo 只打印）
+ *
+ * @param on_off 0x01=On, 0x02=Off
+ */
+void uds_port_dtc_control(uint8_t on_off)
+{
+    ESP_LOGI(TAG, "DTC setting 0x%02X (demo)", (unsigned int)on_off);
 }
 
 /****************************************************************************/
