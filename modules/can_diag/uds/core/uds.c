@@ -39,6 +39,7 @@ static uds_request_t   g_request;
 static uds_response_t  g_response;
 
 static uint8_t         g_initialized;
+static void          (*g_uds_comm_control)(uint8_t sub_func, uint8_t comm_type);
 
 static uds_session_t        g_current_session        = UDS_SESSION_DEFAULT;
 static uds_security_level_t g_current_security_level = UDS_SEC_LEVEL_LOCKED;
@@ -88,13 +89,15 @@ int uds_init(const uds_config_t *config)
 
     if (config != NULL)
     {
-        request_can_id  = config->request_can_id;
-        response_can_id = config->response_can_id;
+        request_can_id     = config->request_can_id;
+        response_can_id    = config->response_can_id;
+        g_uds_comm_control = config->comm_control;
     }
     else
     {
-        request_can_id  = 0;
-        response_can_id = 0;
+        request_can_id     = 0;
+        response_can_id    = 0;
+        g_uds_comm_control = NULL;
     }
 
     isotp_init_handle(&g_isotp_handle, request_can_id, response_can_id,
@@ -109,6 +112,20 @@ int uds_init(const uds_config_t *config)
 
     g_initialized = 1;
     return 0;
+}
+
+/**
+ * @brief 通知应用层处理 UDS 0x28 通信控制
+ *
+ * @param sub_func 0x00=EnableRxTx, 0x01=EnableRxDisableTx, 0x03=DisableRxTx
+ * @param comm_type 通信类型
+ */
+void uds_comm_control(uint8_t sub_func, uint8_t comm_type)
+{
+    if (g_uds_comm_control != NULL)
+    {
+        g_uds_comm_control(sub_func, comm_type);
+    }
 }
 
 /**
@@ -134,6 +151,7 @@ void uds_deinit(void)
     }
 
     g_initialized = 0;
+    g_uds_comm_control = NULL;
 }
 
 

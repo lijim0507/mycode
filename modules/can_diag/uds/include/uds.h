@@ -42,6 +42,7 @@ typedef struct
 {
     uint32_t request_can_id;
     uint32_t response_can_id;
+    void   (*comm_control)(uint8_t sub_func, uint8_t comm_type);
 } uds_config_t;
 
 /****************************************************************************/

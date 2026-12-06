@@ -103,6 +103,14 @@ uds_handler_result_t uds_transfer_data(uds_request_t *req, uds_response_t *resp)
 uds_handler_result_t uds_request_transfer_exit(uds_request_t *req, uds_response_t *resp);
 uds_handler_result_t uds_control_dtc_setting(uds_request_t *req, uds_response_t *resp);
 
+/**
+ * @brief 通知应用层处理 UDS 0x28 通信控制
+ *
+ * @param sub_func 0x00=EnableRxTx, 0x01=EnableRxDisableTx, 0x03=DisableRxTx
+ * @param comm_type 通信类型
+ */
+void uds_comm_control(uint8_t sub_func, uint8_t comm_type);
+
 extern const uds_routine_t routine_table[];
 extern const uint8_t       routine_table_size;
 
