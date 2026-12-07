@@ -24,11 +24,11 @@
 
 /* 可在编译选项中覆盖的 TWAI 硬件参数 */
 #ifndef CANIF_TWAI_TX_GPIO
-#define CANIF_TWAI_TX_GPIO    GPIO_NUM_21
+#define CANIF_TWAI_TX_GPIO    GPIO_NUM_9
 #endif
 
 #ifndef CANIF_TWAI_RX_GPIO
-#define CANIF_TWAI_RX_GPIO    GPIO_NUM_22
+#define CANIF_TWAI_RX_GPIO    GPIO_NUM_10
 #endif
 
 #ifndef CANIF_TWAI_TIMING
