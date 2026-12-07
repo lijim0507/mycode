@@ -53,7 +53,6 @@ static void canif_demo_task(void *param);
 static void canif_demo_send_status(void);
 static void canif_demo_inject_fake_rx(void);
 static void canif_demo_inject_uds_request(void);
-static void canif_demo_uds_comm_control(uint8_t sub_func, uint8_t comm_type);
 static void canif_demo_rx_broadcast(void *user_data,
                                     const canif_port_frame_t *frame);
 static void canif_demo_rx_command(void *user_data,
@@ -82,7 +81,6 @@ static const uds_config_t g_uds_config =
 {
     .request_can_id  = CANIF_DEMO_RX_UDS_ID,
     .response_can_id = CANIF_DEMO_TX_UDS_ID,
-    .comm_control    = canif_demo_uds_comm_control,
 };
 
 /* 0x100：广播；0x200：命令；0x7E0：UDS 诊断请求 */
@@ -373,45 +371,6 @@ static void canif_demo_inject_uds_request(void)
 }
 
 /**
- * @brief UDS 0x28 通信控制回调：映射到 CanIf PDU 模式
- *
- * @param sub_func 0x00=EnableRxTx, 0x01=EnableRxDisableTx, 0x03=DisableRxTx
- * @param comm_type 通信类型
- */
-static void canif_demo_uds_comm_control(uint8_t sub_func, uint8_t comm_type)
-{
-    canif_pdu_mode_t mode;
-    int ret;
-
-    switch (sub_func)
-    {
-    case 0x00:
-        mode = CANIF_PDU_MODE_ONLINE;
-        break;
-    case 0x01:
-        mode = CANIF_PDU_MODE_TX_OFFLINE;
-        break;
-    case 0x03:
-        mode = CANIF_PDU_MODE_OFFLINE;
-        break;
-    default:
-        ESP_LOGW(TAG, "comm control sub=0x%02X type=0x%02X not supported",
-                 (unsigned int)sub_func, (unsigned int)comm_type);
-        return;
-    }
-
-    ret = canif_set_pdu_mode(&g_canif, mode);
-    if (ret != CANIF_OK)
-    {
-        ESP_LOGE(TAG, "canif_set_pdu_mode failed: %d", ret);
-        return;
-    }
-
-    ESP_LOGI(TAG, "comm control sub=0x%02X type=0x%02X -> pdu_mode=%d",
-             (unsigned int)sub_func, (unsigned int)comm_type, (int)mode);
-}
-
-/**
  * @brief 广播帧接收回调
  *
  * @param user_data 未使用
@@ -578,6 +537,8 @@ static void canif_demo_tx_confirm(void *user_data, uint8_t pdu_id, int result)
 
 /****************************************************************************/
 /*                          UDS Port Implementation                         */
+/*   UDS 模块的移植点：Flash/复位/通信控制/DTC 均由应用层实现，             */
+/*   集成到实际项目时整段替换。                                             */
 /****************************************************************************/
 
 /**
@@ -654,6 +615,45 @@ int uds_port_flash_verify(uint32_t addr, uint32_t size, uint32_t *out_crc)
 void uds_port_ecu_reset(void)
 {
     ESP_LOGW(TAG, "ECU reset requested; demo ignores reset");
+}
+
+/**
+ * @brief 通信控制：映射到 CanIf 的 PDU 模式
+ *
+ * @param sub_func 0x00=EnableRxTx, 0x01=EnableRxDisableTx, 0x03=DisableRxTx
+ * @param comm_type 通信类型
+ */
+void uds_port_comm_control(uint8_t sub_func, uint8_t comm_type)
+{
+    canif_pdu_mode_t mode;
+    int ret;
+
+    switch (sub_func)
+    {
+    case 0x00:
+        mode = CANIF_PDU_MODE_ONLINE;
+        break;
+    case 0x01:
+        mode = CANIF_PDU_MODE_TX_OFFLINE;
+        break;
+    case 0x03:
+        mode = CANIF_PDU_MODE_OFFLINE;
+        break;
+    default:
+        ESP_LOGW(TAG, "comm control sub=0x%02X type=0x%02X not supported",
+                 (unsigned int)sub_func, (unsigned int)comm_type);
+        return;
+    }
+
+    ret = canif_set_pdu_mode(&g_canif, mode);
+    if (ret != CANIF_OK)
+    {
+        ESP_LOGE(TAG, "canif_set_pdu_mode failed: %d", ret);
+        return;
+    }
+
+    ESP_LOGI(TAG, "comm control sub=0x%02X type=0x%02X -> pdu_mode=%d",
+             (unsigned int)sub_func, (unsigned int)comm_type, (int)mode);
 }
 
 /**

@@ -395,7 +395,7 @@ uds_handler_result_t uds_communication_control(uds_request_t *req, uds_response_
     resp->data_ptr[0] = comm_type;
     resp->data_len = 1;
 
-    uds_comm_control(req->sub_sid, comm_type);
+    uds_port_comm_control(req->sub_sid, comm_type);
 
     return UDS_HANDLER_DONE;
 }

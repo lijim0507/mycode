@@ -65,6 +65,14 @@ int      uds_port_flash_verify(uint32_t addr, uint32_t size, uint32_t *out_crc);
 void uds_port_ecu_reset(void);
 
 /**
+ * @brief 通信控制（启用/禁用指定类型的通信）
+ *
+ * @param sub_func  控制类型 0x00=EnableAll 0x01=EnableRxDisableTx 0x03=DisableAll
+ * @param comm_type 通信类型 0x01=Normal 0x02=NetworkMgmt 0x03=Both
+ */
+void uds_port_comm_control(uint8_t sub_func, uint8_t comm_type);
+
+/**
  * @brief DTC 设置控制
  *
  * @param on_off 0x01=On 0x02=Off
