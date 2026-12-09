@@ -69,22 +69,22 @@ const i2c_transport_t *swi2c_get_transport(void)
  * @brief  初始化 SWI2C 驱动库
  * @return 0: 成功, -1: 参数错误, -2: 硬件初始化失败
  */
-static int swi2c_init(void)
+int swi2c_init(void)
 {
 
+    if (g_initialized)
+    {
+        swi2c_deinit();
+    }
+
     g_driver = swi2c_port_get_driver();
-    
+
     if (!g_driver || !g_driver->init || !g_driver->deinit
         || !g_driver->sda_set || !g_driver->scl_set || !g_driver->sda_get
         || !g_driver->delay_us)
     {
         g_driver = NULL;
         return -1;
-    }
-
-    if (g_initialized)
-    {
-        swi2c_deinit();
     }
 
     if (g_driver->init() != 0)
@@ -99,7 +99,7 @@ static int swi2c_init(void)
  * @brief  反初始化 SWI2C 驱动库
  * @return 0: 成功
  */
-static int swi2c_deinit(void)
+int swi2c_deinit(void)
 {
     if (!g_initialized)
     {
