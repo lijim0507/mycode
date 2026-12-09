@@ -63,6 +63,14 @@ typedef struct udisk_driver {
     void     (*delay_ms)(uint32_t ms);
 } udisk_driver_t;
 
+/**
+ * @brief  U 盘模块初始化配置
+ */
+typedef struct
+{
+    const udisk_driver_t *driver;   /* 平台驱动，必填 */
+} udisk_config_t;
+
 /****************************************************************************/
 /*						Exproted Variables								*/
 /****************************************************************************/
@@ -71,7 +79,7 @@ typedef struct udisk_driver {
 /*						Exproted Functions								*/
 /****************************************************************************/
 
-int  udisk_init(const udisk_driver_t *driver);
+int  udisk_init(const udisk_config_t *config);
 int  udisk_deinit(void);
 void udisk_task(void *param);
 void udisk_create_data_file(void);

@@ -55,6 +55,7 @@ static void     update_data_file_name(void);
 /*							Global Variables								*/
 /****************************************************************************/
 static const udisk_driver_t *g_driver;
+static udisk_config_t        g_config;
 static bool                  g_initialized;
 
 static udisk_file_t g_file;
@@ -71,21 +72,26 @@ static data_file_name_t g_file_name = {
 /*							Exported Functions    						    */
 /****************************************************************************/
 
-int udisk_init(const udisk_driver_t *driver)
+int udisk_init(const udisk_config_t *config)
 {
-    if (!driver || !driver->init || !driver->file_open) {
+    if (!config || !config->driver
+        || !config->driver->init || !config->driver->file_open)
+    {
         return -1;
     }
 
-    if (g_initialized) {
-        udisk_deinit();
+    if (g_initialized)
+    {
+        (void)udisk_deinit();
     }
 
-    if (driver->init() != UDISK_OK) {
+    if (config->driver->init() != UDISK_OK)
+    {
         return -2;
     }
 
-    g_driver = driver;
+    g_driver = config->driver;
+    g_config = *config;
 
     uint32_t file_number = 0;
     udisk_file_t num_file = NULL;
@@ -127,8 +133,17 @@ void udisk_task(void *param)
             g_driver->delay_ms(1);
         }
 
+        if (g_driver == NULL)
+        {
+            if (g_config.driver && g_config.driver->delay_ms)
+            {
+                g_config.driver->delay_ms(10);
+            }
+            continue;
+        }
+
         if (g_driver->host_status() != UDISK_OK) {
-            udisk_init(g_driver);
+            (void)udisk_init(&g_config);
             continue;
         }
 
