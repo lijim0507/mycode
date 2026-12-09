@@ -69,7 +69,7 @@ int imu_init(void)
 
 	g_spi = driver;
 
-	g_handle = icm42688_init();
+	g_handle = icm42688_create();
 	if (g_handle == NULL)
 	{
 		if (g_spi->deinit)

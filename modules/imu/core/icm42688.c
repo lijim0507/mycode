@@ -259,7 +259,7 @@ static err_code_t icm42688_set_bank(icm42688_handle_t handle, uint8_t bank)
 	return ERR_CODE_SUCCESS;
 }
 
-icm42688_handle_t icm42688_init(void)
+icm42688_handle_t icm42688_create(void)
 {
 	icm42688_handle_t handle = calloc(1, sizeof(icm42688_t));
 	if (handle == NULL)

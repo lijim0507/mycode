@@ -169,9 +169,9 @@ typedef struct {
 } icm42688_cfg_t;
 
 /*
- * @brief   Initialize ICM42688 with default parameters.
+ * @brief   Create an ICM42688 handle with default parameters.
  *
- * @note    This function must be called first.
+ * @note    This is a factory function, not a module init; call it before use.
  *
  * @param   None.
  *
@@ -179,7 +179,7 @@ typedef struct {
  *      - Handle structure: Success.
  *      - Others:           Fail.
  */
-icm42688_handle_t icm42688_init(void);
+icm42688_handle_t icm42688_create(void);
 
 /*
  * @brief   Set configuration parameters.
