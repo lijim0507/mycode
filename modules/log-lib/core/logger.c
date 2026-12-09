@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdbool.h>
 
 /****************************************************************************/
 /*								Macros										*/
@@ -53,18 +54,32 @@ static const char *level_colors[] = {
 /*							Exported Functions    						    */
 /****************************************************************************/
 
-int logger_init(const logger_driver_t *driver, log_level_t level,
-                 uint8_t enable_color, uint8_t enable_timestamp)
+int logger_init(const logger_config_t *config)
 {
-    if (!driver || !driver->uart_send || !driver->get_time_ms) {
+    if (!config || !config->driver
+        || !config->driver->uart_send || !config->driver->get_time_ms)
+    {
         return -1;
     }
 
-    g_driver              = driver;
-    g_level               = level;
-    g_enable_color        = enable_color;
-    g_enable_timestamp    = enable_timestamp;
+    g_driver              = config->driver;
+    g_level               = (config->level >= LOG_LEVEL_NONE
+                             && config->level <= LOG_LEVEL_VERBOSE)
+                            ? config->level : LOG_LEVEL_INFO;
+    g_enable_color        = config->enable_color;
+    g_enable_timestamp    = config->enable_timestamp;
     g_initialized         = true;
+    return 0;
+}
+
+/**
+ * @brief  反初始化日志模块
+ * @return 0: 成功
+ */
+int logger_deinit(void)
+{
+    g_driver      = NULL;
+    g_initialized = false;
     return 0;
 }
 

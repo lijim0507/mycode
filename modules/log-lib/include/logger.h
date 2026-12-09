@@ -53,6 +53,17 @@ typedef struct logger_driver {
     uint32_t (*get_time_ms)(void);
 } logger_driver_t;
 
+/**
+ * @brief  日志模块初始化配置
+ */
+typedef struct
+{
+    const logger_driver_t *driver;            /* 底层驱动，必填 */
+    log_level_t            level;             /* 输出级别 */
+    uint8_t                enable_color;      /* 1 = 启用 ANSI 颜色 */
+    uint8_t                enable_timestamp;  /* 1 = 启用时间戳 */
+} logger_config_t;
+
 /****************************************************************************/
 /*						Exproted Variables								*/
 /****************************************************************************/
@@ -61,8 +72,8 @@ typedef struct logger_driver {
 /*						Exproted Functions								*/
 /****************************************************************************/
 
-int  logger_init(const logger_driver_t *driver, log_level_t level,
-                 uint8_t enable_color, uint8_t enable_timestamp);
+int  logger_init(const logger_config_t *config);
+int  logger_deinit(void);
 void logger_set_level(log_level_t level);
 void logger_set_color_enable(uint8_t enable);
 void logger_set_timestamp_enable(uint8_t enable);
