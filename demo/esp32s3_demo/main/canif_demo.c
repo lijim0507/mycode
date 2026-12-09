@@ -459,11 +459,15 @@ static void canif_demo_rx_uds(void *user_data,
  */
 static int canif_demo_uds_init(void)
 {
-    if (isotp_init_with_send(canif_demo_isotp_send,
-                             canif_port_get_ms,
-                             NULL) != ISOTP_RET_OK)
+    isotp_config_t isotp_config = {
+        .send   = canif_demo_isotp_send,
+        .get_ms = canif_port_get_ms,
+        .debug  = NULL,
+    };
+
+    if (isotp_init(&isotp_config) != ISOTP_RET_OK)
     {
-        ESP_LOGE(TAG, "isotp_init_with_send failed");
+        ESP_LOGE(TAG, "isotp_init failed");
         return -1;
     }
 

@@ -25,7 +25,37 @@ extern "C" {
  */
 typedef int (*isotp_send_fn_t)(uint32_t id, const uint8_t *data, uint8_t len);
 
-typedef void (*isotp_recv_cb_t)(uint8_t *data, uint16_t len);
+/**
+ * @brief ISO-TP 接收完成回调
+ *
+ * @param user_data 注册回调时传入的用户数据
+ * @param data      完整消息数据
+ * @param len       消息长度
+ */
+typedef void (*isotp_recv_cb_t)(void *user_data, uint8_t *data, uint16_t len);
+
+/**
+ * @brief ISO-TP 模块级配置
+ */
+typedef struct
+{
+    isotp_send_fn_t send;                        /* CAN 发送函数，必填 */
+    uint32_t (*get_ms)(void);                    /* 毫秒时钟，必填 */
+    void (*debug)(const char *message, ...);     /* 调试输出，可为 NULL */
+} isotp_config_t;
+
+/**
+ * @brief ISO-TP 句柄配置
+ */
+typedef struct
+{
+    uint32_t recv_id;       /* 接收 CAN 仲裁 ID */
+    uint32_t send_id;       /* 默认发送 CAN 仲裁 ID */
+    uint8_t *send_buf;      /* 发送缓冲区，必填 */
+    uint16_t send_size;     /* 发送缓冲区大小 */
+    uint8_t *recv_buf;      /* 接收缓冲区，必填 */
+    uint16_t recv_size;     /* 接收缓冲区大小 */
+} isotp_handle_config_t;
 
 typedef struct
 {
@@ -65,6 +95,7 @@ typedef struct
 
     /* receive callback (NULL for polling mode) */
     isotp_recv_cb_t recv_cb;
+    void           *recv_cb_user_data;
 } isotp_handle_t;
 
 /****************************************************************************/
@@ -72,16 +103,12 @@ typedef struct
 /****************************************************************************/
 
 /**
- * @brief 使用发送回调初始化 ISO-TP 模块
+ * @brief 初始化 ISO-TP 模块
  *
- * @param send    CAN 发送函数（不可为 NULL）
- * @param get_ms  系统毫秒时钟函数（不可为 NULL，用于超时计时）
- * @param debug   调试输出函数（可为 NULL 关闭调试）
- * @return int    ISOTP_RET_OK 成功，ISOTP_RET_ERROR 失败
+ * @param config 模块配置，不可为 NULL
+ * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 失败
  */
-int  isotp_init_with_send(isotp_send_fn_t send,
-                          uint32_t (*get_ms)(void),
-                          void (*debug)(const char *message, ...));
+int  isotp_init(const isotp_config_t *config);
 
 /**
  * @brief 反初始化 ISO-TP 模块，释放 port 层资源
@@ -94,25 +121,21 @@ int  isotp_deinit(void);
 /**
  * @brief 初始化 ISO-TP 句柄（使用外部缓冲区，支持多句柄并存）
  *
- * @param handle      ISO-TP 句柄指针
- * @param recvid      接收滤波 CAN ID
- * @param sendid      默认发送 CAN ID
- * @param send_buf    发送缓冲区（大小 >= ISOTP_BUF_SIZE）
- * @param send_size   发送缓冲区大小
- * @param recv_buf    接收缓冲区（大小 >= ISOTP_BUF_SIZE）
- * @param recv_size   接收缓冲区大小
+ * @param handle ISO-TP 句柄指针
+ * @param config 句柄配置，不可为 NULL
+ * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 参数错误
  */
-void isotp_init_handle(isotp_handle_t *handle, uint32_t recvid, uint32_t sendid,
-                           uint8_t *send_buf, uint16_t send_size,
-                           uint8_t *recv_buf, uint16_t recv_size);
+int  isotp_handle_init(isotp_handle_t *handle, const isotp_handle_config_t *config);
 
 /**
  * @brief 注册接收完成回调函数，设为 NULL 则切换为轮询模式
  *
- * @param handle ISO-TP 句柄指针
- * @param cb 回调函数指针，接收完成时被调用
+ * @param handle    ISO-TP 句柄指针
+ * @param cb        回调函数指针，接收完成时被调用
+ * @param user_data 回调时透传的用户数据
+ * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 参数错误
  */
-void isotp_register_recv_cb(isotp_handle_t *handle, isotp_recv_cb_t cb);
+int  isotp_register_recv_cb(isotp_handle_t *handle, isotp_recv_cb_t cb, void *user_data);
 
 /**
  * @brief 将接收到的 CAN 帧送入 ISO-TP 接收状态机，由应用层在 CAN 接收循环中调用

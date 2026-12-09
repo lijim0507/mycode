@@ -58,8 +58,10 @@ int  uds_init(const uds_config_t *config);
 
 /**
  * @brief 反初始化 UDS 层，释放 ISO-TP 资源
+ *
+ * @return int 0 表示成功
  */
-void uds_deinit(void);
+int  uds_deinit(void);
 
 
 /**

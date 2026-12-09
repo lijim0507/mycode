@@ -20,14 +20,14 @@
 /****************************************************************************/
 /*						Prototypes Of Local Functions						*/
 /****************************************************************************/
-static void uds_on_recv(uint8_t *data, uint16_t len);
+static void uds_on_recv(void *user_data, uint8_t *data, uint16_t len);
 
 /****************************************************************************/
 /*							Global Variables								*/
 /****************************************************************************/
 static isotp_handle_t g_isotp_handle;
 
-/* UDS 自有的 ISO-TP 收发缓冲区，通过 isotp_init_handle_ex 注入给 isotp */
+/* UDS 自有的 ISO-TP 收发缓冲区，通过 isotp_handle_init 注入给 isotp */
 static uint8_t g_uds_send_buf[ISOTP_BUF_SIZE];
 static uint8_t g_uds_recv_buf[ISOTP_BUF_SIZE];
 
@@ -50,11 +50,14 @@ static uds_security_level_t g_current_security_level = UDS_SEC_LEVEL_LOCKED;
 /**
  * @brief ISO-TP 接收回调，收到完整数据后置标志位，由主循环 uds_process() 处理
  *
- * @param data 数据指针
- * @param len  数据长度
+ * @param user_data 用户数据（未使用）
+ * @param data      数据指针
+ * @param len       数据长度
  */
-static void uds_on_recv(uint8_t *data, uint16_t len)
+static void uds_on_recv(void *user_data, uint8_t *data, uint16_t len)
 {
+    (void)user_data;
+
     if (len > ISOTP_BUF_SIZE)
     {
         return;
@@ -82,7 +85,7 @@ int uds_init(const uds_config_t *config)
 
     if (g_initialized)
     {
-        uds_deinit();
+        (void)uds_deinit();
     }
 
     if (config != NULL)
@@ -96,10 +99,24 @@ int uds_init(const uds_config_t *config)
         response_can_id    = 0;
     }
 
-    isotp_init_handle(&g_isotp_handle, request_can_id, response_can_id,
-                          g_uds_send_buf, ISOTP_BUF_SIZE,
-                          g_uds_recv_buf, ISOTP_BUF_SIZE);
-    isotp_register_recv_cb(&g_isotp_handle, uds_on_recv);
+    isotp_handle_config_t isotp_config = {
+        .recv_id   = request_can_id,
+        .send_id   = response_can_id,
+        .send_buf  = g_uds_send_buf,
+        .send_size = ISOTP_BUF_SIZE,
+        .recv_buf  = g_uds_recv_buf,
+        .recv_size = ISOTP_BUF_SIZE,
+    };
+
+    if (isotp_handle_init(&g_isotp_handle, &isotp_config) != ISOTP_RET_OK)
+    {
+        return -1;
+    }
+
+    if (isotp_register_recv_cb(&g_isotp_handle, uds_on_recv, NULL) != ISOTP_RET_OK)
+    {
+        return -1;
+    }
 
     g_current_session        = UDS_SESSION_DEFAULT;
     g_current_security_level = UDS_SEC_LEVEL_LOCKED;
@@ -124,15 +141,18 @@ void uds_feed_can_message(uint32_t id, const uint8_t *data, uint8_t len)
 
 /**
  * @brief 反初始化 UDS 层，释放 ISO-TP 资源
+ *
+ * @return int 0 表示成功
  */
-void uds_deinit(void)
+int uds_deinit(void)
 {
     if (!g_initialized)
     {
-        return;
+        return 0;
     }
 
     g_initialized = 0;
+    return 0;
 }
 
 

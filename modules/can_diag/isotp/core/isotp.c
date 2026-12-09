@@ -587,30 +587,26 @@ static void isotp_rx_process(isotp_handle_t *handle, uint8_t *data, uint8_t len)
 /****************************************************************************/
 
 /**
- * @brief 使用发送回调初始化 ISO-TP 模块
+ * @brief 初始化 ISO-TP 模块
  *
- * @param send CAN 发送函数，不可为 NULL
- * @param get_ms 系统毫秒时钟函数，不可为 NULL
- * @param debug 调试输出函数，可为 NULL
+ * @param config 模块配置，不可为 NULL
  * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 失败
  */
-int isotp_init_with_send(isotp_send_fn_t send,
-                         uint32_t (*get_ms)(void),
-                         void (*debug)(const char *message, ...))
+int isotp_init(const isotp_config_t *config)
 {
-    if (!send || !get_ms)
+    if (!config || !config->send || !config->get_ms)
     {
         return ISOTP_RET_ERROR;
     }
 
     if (g_isotp_send_fn)
     {
-        isotp_deinit();
+        (void)isotp_deinit();
     }
 
-    g_isotp_send_fn  = send;
-    g_isotp_get_ms   = get_ms;
-    g_isotp_debug_fn = debug;
+    g_isotp_send_fn  = config->send;
+    g_isotp_get_ms   = config->get_ms;
+    g_isotp_debug_fn = config->debug;
 
     return ISOTP_RET_OK;
 }
@@ -628,44 +624,55 @@ int isotp_deinit(void)
 }
 
 /**
- * @brief 初始化 ISO-TP 句柄，设置收发 CAN ID 并分配内部缓冲区
+ * @brief 初始化 ISO-TP 句柄
  *
  * @param handle ISO-TP 句柄指针
- * @param recvid 接收滤波 CAN 仲裁 ID
- * @param sendid 默认发送 CAN 仲裁 ID
+ * @param config 句柄配置，不可为 NULL
+ * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 参数错误
  */
-
-void isotp_init_handle(isotp_handle_t *handle, uint32_t recvid, uint32_t sendid,
-                           uint8_t *send_buf, uint16_t send_size,
-                           uint8_t *recv_buf, uint16_t recv_size)
+int isotp_handle_init(isotp_handle_t *handle, const isotp_handle_config_t *config)
 {
+    if (handle == NULL || config == NULL
+        || config->send_buf == NULL || config->recv_buf == NULL
+        || config->send_size == 0 || config->recv_size == 0)
+    {
+        return ISOTP_RET_ERROR;
+    }
+
     memset(handle, 0, sizeof(*handle));
     handle->receive_status = ISOTP_RECEIVE_STATUS_IDLE;
     handle->send_status = ISOTP_SEND_STATUS_IDLE;
-    handle->send_arbitration_id = sendid;
-    handle->send_current_id = sendid;
-    handle->receive_arbitration_id = recvid;
-    handle->send_buffer = send_buf;
-    handle->send_buf_size = send_size;
-    handle->receive_buffer = recv_buf;
-    handle->receive_buf_size = recv_size;
+    handle->send_arbitration_id = config->send_id;
+    handle->send_current_id = config->send_id;
+    handle->receive_arbitration_id = config->recv_id;
+    handle->send_buffer = config->send_buf;
+    handle->send_buf_size = config->send_size;
+    handle->receive_buffer = config->recv_buf;
+    handle->receive_buf_size = config->recv_size;
     handle->receive_block_size = ISO_TP_DEFAULT_BLOCK_SIZE;
     handle->receive_st_min = ISO_TP_DEFAULT_ST_MIN;
+
+    return ISOTP_RET_OK;
 }
 
 /**
  * @brief 注册接收完成回调函数，设为 NULL 则切换为轮询模式
  *
- * @param handle ISO-TP 句柄指针
- * @param cb 回调函数指针，接收完成时被调用
+ * @param handle    ISO-TP 句柄指针
+ * @param cb        回调函数指针，接收完成时被调用
+ * @param user_data 回调时透传的用户数据
+ * @return int ISOTP_RET_OK 成功，ISOTP_RET_ERROR 参数错误
  */
-void isotp_register_recv_cb(isotp_handle_t *handle, isotp_recv_cb_t cb)
+int isotp_register_recv_cb(isotp_handle_t *handle, isotp_recv_cb_t cb, void *user_data)
 {
     if (handle == NULL)
     {
-        return;
+        return ISOTP_RET_ERROR;
     }
+
     handle->recv_cb = cb;
+    handle->recv_cb_user_data = user_data;
+    return ISOTP_RET_OK;
 }
 
 /**
@@ -888,7 +895,8 @@ void isotp_feed(isotp_handle_t *handle, uint32_t id, uint8_t *data, uint8_t len)
     /* In callback mode: auto-notify when message is fully assembled */
     if (handle->recv_cb && ISOTP_RECEIVE_STATUS_FULL == handle->receive_status)
     {
-        handle->recv_cb(handle->receive_buffer, handle->receive_size);
+        handle->recv_cb(handle->recv_cb_user_data,
+                        handle->receive_buffer, handle->receive_size);
         handle->receive_status = ISOTP_RECEIVE_STATUS_IDLE;
     }
 }
