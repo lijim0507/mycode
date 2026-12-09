@@ -1,5 +1,4 @@
 
-
 #ifndef __FOC_PORT_H_
 #define __FOC_PORT_H_
 /****************************************************************************/
@@ -27,6 +26,12 @@ extern "C" {
 /*						Exproted Functions								*/
 /****************************************************************************/
 
+/**
+ * @brief  获取 FOC 平台驱动实例
+ * @return 指向静态 const 驱动表的指针，调用方不得释放或修改
+ * @note   core 在 foc_init() 内部调用；具体平台在编译期选择，
+ *         硬件引脚、PWM 频率等参数由各 port 文件内的宏定义，不通过形参传入。
+ */
 const foc_driver_t *foc_port_get_driver(void);
 
 #ifdef __cplusplus
