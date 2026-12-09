@@ -35,14 +35,15 @@ static bms_data_t g_bms_data = {0};
 
 /**
  * @brief  初始化 BMS 模块
+ * @return 0: 成功, 负值: bq40z80_init 失败
  */
-void app_bms_init(void)
+int app_bms_init(void)
 {
     int ret = bq40z80_init();
     if (ret != 0)
     {
         ESP_LOGE(TAG, "bq40z80_init failed: %d", ret);
-        return;
+        return ret;
     }
 
     /* 启动后立即执行一次读取，填充初始缓存 */
@@ -51,6 +52,7 @@ void app_bms_init(void)
     ESP_LOGW(TAG, "BMS init done, voltage=%umV current=%dmA soc=%u%% soh=%u%% valid=%d",
              g_bms_data.voltage_mv, g_bms_data.current_ma,
              g_bms_data.soc_pc, g_bms_data.soh_pc, g_bms_data.valid);
+    return 0;
 }
 
 /**

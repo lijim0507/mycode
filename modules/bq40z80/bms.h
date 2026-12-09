@@ -46,9 +46,10 @@ typedef struct
 
 /**
  * @brief  初始化 BMS 模块
+ * @return 0: 成功, 负值: bq40z80_init 失败
  * @note   初始化 BQ40Z80 I2C 通信，内部不创建任务（任务由 app_rtos 统一创建）。
  */
-void app_bms_init(void);
+int app_bms_init(void);
 
 /**
  * @brief  BMS 周期读取任务入口
