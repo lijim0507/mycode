@@ -72,11 +72,16 @@ static const spi_port_driver_t driver =
 
 const spi_port_driver_t *eeprom_port_get_driver(void) { return &driver; }
 
-/* 2. 模块 core 只认接口指针 */
-int eeprom_init(const spi_port_driver_t *spi);
+/* 2. 模块 core 从 config 取传输接口 */
+int eeprom_init(const eeprom_config_t *config);
 
-/* 3. 应用层完成装配 */
-eeprom_init(eeprom_port_get_driver());
+/* 3. 应用层把 port 指针放进 config */
+eeprom_config_t config = {
+    .type      = EEPROM_TYPE_SPI,
+    .transport = eeprom_port_get_driver(),
+    /* 其余字段按器件填写 */
+};
+eeprom_init(&config);
 ```
 
 ## 使用注意

@@ -254,7 +254,11 @@ EEPROM 模块通过 `i2c_transport_t` 使用 I2C，不直接依赖 SWI2C 的内�
 
 ```c
 key_t key;
-key_init(&key);
+key_config_t config = {
+    .read     = my_key_read,
+    .get_tick = my_key_tick,
+};
+key_init(&key, &config);
 ```
 
 特点：
@@ -354,14 +358,14 @@ void xxx_scan(xxx_t *obj);
 典型例子：
 
 ```c
-typedef void (*key_callback_t)(key_t *key, key_event_t event);
-typedef void (*isotp_recv_cb_t)(uint8_t *data, uint16_t len);
+typedef void (*key_callback_t)(key_t *key, key_event_t event, void *user_data);
+typedef void (*isotp_recv_cb_t)(void *user_data, uint8_t *data, uint16_t len);
 ```
 
 使用方式：
 
-- `key_register_callback()` 注册按键事件。
-- `isotp_register_recv_cb()` 注册完整数据接收事件。
+- `key_register_callback()` 注册按键事件，并传入 `user_data`。
+- `isotp_register_recv_cb()` 注册完整数据接收事件，并传入 `user_data`。
 - UDS 使用 ISO-TP 接收回调置位请求标志，再由 `uds_process()` 处理。
 
 设计原则：
@@ -385,9 +389,9 @@ UDS
 
 UDS 模块不直接操作 CAN，而是：
 
-1. 调用 `isotp_init()`。
-2. 初始化 `isotp_handle_t`。
-3. 注册 ISO-TP 接收回调。
+1. 调用 `isotp_init(&isotp_config)` 配置发送函数与毫秒时钟。
+2. 调用 `isotp_handle_init()` 初始化 `isotp_handle_t`。
+3. 调用 `isotp_register_recv_cb()` 注册 ISO-TP 接收回调。
 4. 在 `uds_poll()` 中推进 ISO-TP。
 5. 在 `uds_process()` 中解析 UDS SID 并调用 service handler。
 
@@ -521,3 +525,36 @@ const xxx_driver_t *xxx_port_get_driver(void);
 2. 修改旧模块时先保持原有 API 可用。
 3. 不在无关任务中大规模迁移架构。
 4. 只有用户明确要求时，才做模块结构升级或接口破坏性调整。
+
+## 18. 初始化接口约定
+
+### 三类初始化模板
+
+按配置来源选择，不强行统一成同一种签名：
+
+| 场景 | 签名 |
+| --- | --- |
+| 编译期配置、单硬件资源 | `int xxx_init(void)` |
+| 运行期配置、单例 | `int xxx_init(const xxx_config_t *config)` |
+| 多实例 | `int xxx_init(xxx_t *handle, const xxx_config_t *config)` |
+
+约定：
+
+- `config` 为 `NULL` 时使用模块默认值（依赖项缺失时返回错误）。
+- port 单例为 `int (*init)(void)`；port 多实例为 `int (*init)(void *ctx)`，`ctx` 是实例上下文，不是硬件配置。
+- 所有模块级 `init` / `deinit` 返回 `int`：`0` 成功，负值失败。
+- 重复 `init` 先执行 `deinit`，`deinit` 可重复调用且失败不破坏状态。
+
+### 依赖与事件分离
+
+- 依赖（发送函数、时钟、日志驱动、I2C transport、按键读取函数）放进 `config` 或由 port getter 提供。
+- 事件回调（接收完成、URC、按键事件、CAN Rx）不放进 `init`，由独立的 `xxx_register_xxx()` 注册。
+- 回调注册函数返回 `int`，并携带 `void *user_data`；传 `NULL` 取消注册。
+- `init` 负责清空回调，调用顺序为 `init` → `register` → `start/poll`。
+- 静态回调表可放在 `config` 中，但必须注明生命周期，并携带 `user_data`。
+
+### 配置结构
+
+- 一个模块只暴露一个 `const xxx_config_t`。
+- 小配置按值拷贝；缓冲区、静态表等大对象只保存指针，并在注释中说明生命周期。
+- `init` 不创建任务；任务由 `start` 创建、`stop` 停止，或在应用层统一创建。

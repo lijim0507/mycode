@@ -69,7 +69,8 @@ target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
 
 void app_main(void)
 {
-    ws2812_init(8);
+    ws2812_config_t config = { .num_leds = 8 };
+    ws2812_init(&config);
     ws2812_set_all_color(WS2812_COLOR_RED, 255.0f);
     ws2812_show();
 }
