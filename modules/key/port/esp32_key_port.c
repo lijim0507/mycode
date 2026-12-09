@@ -4,6 +4,7 @@
 #include "key.h"
 
 #include "driver/gpio.h"
+#include "esp_err.h"
 #include "esp_timer.h"
 
 /****************************************************************************/
@@ -40,7 +41,7 @@ static uint32_t esp32_key_tick(void)
  * @brief  初始化 ESP32 按键 GPIO（由上层在 app 初始化阶段调用）
  * @note   此函数非 core 层接口，仅作为 port 层 GPIO 配置示例
  */
-void esp32_key_port_init(void)
+int esp32_key_port_init(void)
 {
     gpio_config_t io_conf = {
         .pin_bit_mask = (1ULL << KEY0_GPIO),
@@ -49,7 +50,8 @@ void esp32_key_port_init(void)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type    = GPIO_INTR_DISABLE,
     };
-    gpio_config(&io_conf);
+
+    return (gpio_config(&io_conf) == ESP_OK) ? 0 : -1;
 }
 
 /****************************************************************************/

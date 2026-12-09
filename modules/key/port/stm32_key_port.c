@@ -48,7 +48,7 @@ static uint32_t stm32_key_tick(void)
  * @brief  初始化 STM32 按键 GPIO
  * @note   在 MX_GPIO_Init() 或应用初始化中配置即可，此处仅为示例骨架
  */
-void stm32_key_port_init(void)
+int stm32_key_port_init(void)
 {
     /*
     GPIO_InitTypeDef GPIO_InitStruct = {0};
@@ -60,6 +60,7 @@ void stm32_key_port_init(void)
     GPIO_InitStruct.Pull = KEY0_ACTIVE_LEVEL ? GPIO_PULLDOWN : GPIO_PULLUP;
     HAL_GPIO_Init(KEY0_GPIO_PORT, &GPIO_InitStruct);
     */
+    return 0;
 }
 
 /****************************************************************************/

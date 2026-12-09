@@ -5,6 +5,7 @@
 /*                              Includes                                    */
 /****************************************************************************/
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,15 +61,30 @@ typedef struct key key_t;
 
 /**
  * @brief  按键事件回调
- * @param  key   触发事件的按键对象指针
- * @param  event 事件类型
+ * @param  key       触发事件的按键对象指针
+ * @param  event     事件类型
+ * @param  user_data 注册时传入的用户数据
  */
-typedef void (*key_callback_t)(key_t *key, key_event_t event);
+typedef void (*key_callback_t)(key_t *key, key_event_t event, void *user_data);
+
+/**
+ * @brief  按键初始化配置
+ * @note   read 与 get_tick 由 port 层提供；时间参数为 0 时使用默认值。
+ */
+typedef struct
+{
+    key_read_fn_t read;              /* GPIO 读取函数（port 实现）       */
+    key_tick_fn_t get_tick;          /* Tick 获取函数（port 实现）       */
+    uint32_t      debounce_ms;       /* 消抖时间（ms），0 = 默认 10      */
+    uint32_t      long_press_ms;     /* 长按阈值（ms），0 = 默认 1000    */
+    uint32_t      click_timeout_ms;  /* 双击超时（ms），0 = 默认 300     */
+    uint32_t      repeat_interval_ms;/* 连击间隔（ms），0 = 禁用          */
+} key_config_t;
 
 /**
  * @brief  按键对象
  * @note   每个物理按键对应一个 key_t 实例，内存由调用方分配。
- *         使用前必须调用 key_init() 初始化默认值。
+ *         使用前必须调用 key_init() 初始化配置。
  */
 struct key {
     /********************************************************************/
@@ -81,6 +97,7 @@ struct key {
     /*                     回调                                          */
     /********************************************************************/
     key_callback_t callback;        /* 事件回调（用户注册）             */
+    void          *user_data;       /* 回调用户数据                      */
 
     /********************************************************************/
     /*                     配置参数                                      */
@@ -137,17 +154,21 @@ typedef struct {
 
 /**
  * @brief  初始化按键对象
- * @param  key  按键对象指针
- * @note   填充默认配置参数，清零内部状态。调用方需在调用前设置 read 和 get_tick。
+ * @param  key    按键对象指针
+ * @param  config 初始化配置，read/get_tick 必填
+ * @return 0: 成功, -1: 参数错误
+ * @note   清零内部状态与回调；时间参数为 0 时使用默认值。
  */
-void key_init(key_t *key);
+int key_init(key_t *key, const key_config_t *config);
 
 /**
  * @brief  注册按键事件回调
- * @param  key  按键对象指针
- * @param  cb   回调函数指针，传 NULL 取消回调
+ * @param  key       按键对象指针
+ * @param  cb        回调函数指针，传 NULL 取消回调
+ * @param  user_data 回调时透传的用户数据
+ * @return 0: 成功, -1: key 为 NULL
  */
-void key_register_callback(key_t *key, key_callback_t cb);
+int key_register_callback(key_t *key, key_callback_t cb, void *user_data);
 
 /**
  * @brief  按键扫描（非阻塞）

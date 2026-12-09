@@ -26,22 +26,27 @@ void key_event_dispatch(key_t *key, key_event_t event);
 
 /**
  * @brief  初始化按键对象
+ * @param  key    按键对象指针
+ * @param  config 初始化配置，read/get_tick 必填
+ * @return 0: 成功, -1: 参数错误
  */
-void key_init(key_t *key)
+int key_init(key_t *key, const key_config_t *config)
 {
-    if (!key) {
-        return;
+    if (!key || !config || !config->read || !config->get_tick)
+    {
+        return -1;
     }
 
-    key->read                = NULL;
-    key->get_tick            = NULL;
+    key->read                = config->read;
+    key->get_tick            = config->get_tick;
     key->callback            = NULL;
+    key->user_data           = NULL;
 
     /* 默认配置 */
-    key->debounce_ms         = 10;
-    key->long_press_ms       = 1000;
-    key->click_timeout_ms    = 300;
-    key->repeat_interval_ms  = 0;
+    key->debounce_ms         = config->debounce_ms ? config->debounce_ms : 10;
+    key->long_press_ms       = config->long_press_ms ? config->long_press_ms : 1000;
+    key->click_timeout_ms    = config->click_timeout_ms ? config->click_timeout_ms : 300;
+    key->repeat_interval_ms  = config->repeat_interval_ms;
 
     /* 清零运行时状态 */
     key->raw_level           = 0;
@@ -55,16 +60,27 @@ void key_init(key_t *key)
     key->click_count         = 0;
     key->click_timeout_tick  = 0;
     key->last_repeat_tick    = 0;
+
+    return 0;
 }
 
 /**
  * @brief  注册按键事件回调
+ * @param  key       按键对象指针
+ * @param  cb        回调函数指针，传 NULL 取消回调
+ * @param  user_data 回调时透传的用户数据
+ * @return 0: 成功, -1: key 为 NULL
  */
-void key_register_callback(key_t *key, key_callback_t cb)
+int key_register_callback(key_t *key, key_callback_t cb, void *user_data)
 {
-    if (key) {
-        key->callback = cb;
+    if (!key)
+    {
+        return -1;
     }
+
+    key->callback  = cb;
+    key->user_data = user_data;
+    return 0;
 }
 
 /**

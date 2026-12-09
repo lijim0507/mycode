@@ -23,8 +23,9 @@
  */
 void key_event_dispatch(key_t *key, key_event_t event)
 {
-    if (key && key->callback && event != KEY_EVENT_NONE) {
-        key->callback(key, event);
+    if (key && key->callback && event != KEY_EVENT_NONE)
+    {
+        key->callback(key, event, key->user_data);
     }
 }
 
