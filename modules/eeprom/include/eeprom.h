@@ -39,6 +39,7 @@ typedef struct {
     uint16_t      page_size;
     uint32_t      memory_size;
     uint8_t       addr_bytes;
+    const void   *transport;   /* I2C: i2c_transport_t*, SPI: spi_port_driver_t* */
     void         (*wp_set)(uint8_t level);
     void         (*delay_ms)(uint32_t ms);
 } eeprom_config_t;
@@ -53,13 +54,12 @@ typedef struct {
 
 /**
  * @brief  初始化 EEPROM 模块
- * @param  config    EEPROM 设备配置（根据 type 字段自动选择传输类型）
- * @param  transport 传输接口指针：
- *                   - EEPROM_TYPE_I2C: (const i2c_transport_t *)
- *                   - EEPROM_TYPE_SPI: (const spi_port_driver_t *)
+ * @param  config EEPROM 设备配置（transport 字段按 type 解释）：
+ *                - EEPROM_TYPE_I2C: (const i2c_transport_t *)
+ *                - EEPROM_TYPE_SPI: (const spi_port_driver_t *)
  * @return 0: 成功, -1: 参数错误, -2: transport 无效
  */
-int  eeprom_init(eeprom_config_t *config, const void *transport);
+int  eeprom_init(const eeprom_config_t *config);
 
 /**
  * @brief  反初始化 EEPROM 模块

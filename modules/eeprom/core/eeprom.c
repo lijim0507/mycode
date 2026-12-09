@@ -57,18 +57,25 @@ static bool                         g_initialized;
 
 /**
  * @brief  初始化 EEPROM 模块
- * @param  config    EEPROM 设备配置
- * @param  transport 传输接口（类型由 config->type 决定）
+ * @param  config EEPROM 设备配置，transport 字段类型由 config->type 决定
  * @return 0: 成功, -1: 参数错误, -2: transport 无效
  */
-int eeprom_init(eeprom_config_t *config, const void *transport)
+int eeprom_init(const eeprom_config_t *config)
 {
+    const void *transport;
+
     if (!config || !config->delay_ms || config->page_size == 0
         || config->memory_size == 0)
     {
         return -1;
     }
 
+    if (g_initialized)
+    {
+        (void)eeprom_deinit();
+    }
+
+    transport = config->transport;
     if (!transport)
     {
         return -2;
