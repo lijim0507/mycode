@@ -38,18 +38,20 @@ static bool             g_initialized;
 
 /**
  * @brief  初始化 WS2812 驱动库
- * @param  num_leds LED 灯珠数量
+ * @param  config 初始化配置，不可为 NULL
  * @return 0: 成功, -1: 参数错误, -3: 硬件初始化失败
  */
-int ws2812_init(uint32_t num_leds)
+int ws2812_init(const ws2812_config_t *config)
 {
-    if (num_leds == 0 || num_leds > WS2812_MAX_LEDS)
+    uint32_t num_leds;
+
+    if (!config)
     {
         return -1;
     }
 
-    g_driver = ws2812_port_get_driver();
-    if (!g_driver || !g_driver->init || !g_driver->transmit)
+    num_leds = config->num_leds;
+    if (num_leds == 0 || num_leds > WS2812_MAX_LEDS)
     {
         return -1;
     }
@@ -57,6 +59,12 @@ int ws2812_init(uint32_t num_leds)
     if (g_initialized)
     {
         ws2812_deinit();
+    }
+
+    g_driver = ws2812_port_get_driver();
+    if (!g_driver || !g_driver->init || !g_driver->transmit)
+    {
+        return -1;
     }
 
     g_num_leds = num_leds;

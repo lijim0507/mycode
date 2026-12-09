@@ -53,6 +53,14 @@ typedef struct {
 } ws2812_gain_t;
 #endif
 
+/**
+ * @brief  WS2812 初始化配置
+ */
+typedef struct
+{
+    uint32_t num_leds;   /* 灯珠数量，1 ~ WS2812_MAX_LEDS */
+} ws2812_config_t;
+
 
 
 /****************************************************************************/
@@ -65,10 +73,10 @@ typedef struct {
 
 /**
  * @brief  初始化 WS2812 驱动库
- * @param  num_leds LED 灯珠数量
+ * @param  config 初始化配置，不可为 NULL
  * @return 0: 成功, -1: 参数错误, -3: 硬件初始化失败
  */
-int  ws2812_init(uint32_t num_leds);
+int  ws2812_init(const ws2812_config_t *config);
 
 /**
  * @brief  反初始化 WS2812 驱动库
