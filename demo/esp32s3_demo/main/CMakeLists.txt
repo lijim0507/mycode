@@ -38,18 +38,22 @@ set(DEMO_WEB_OTA_SRCS
     "${DEMO_WEB_OTA_DIR}/web_ota_slot.c"
 )
 
+# demo 包装层按功能分目录：canif/、fct/、inmp441/；ble/ 与 web_ota/ 各自成层（见上）。
 idf_component_register(
     SRCS
         "main.c"
-        "canif_demo.c"
-        "fct_demo.c"
-        "inmp441_demo.c"
+        "canif/canif_demo.c"
+        "fct/fct_demo.c"
+        "inmp441/inmp441_demo.c"
         ${DEMO_SRCS}
         ${DEMO_BLE_SRCS}
         ${DEMO_WEB_OTA_SRCS}
     INCLUDE_DIRS
         "."
         "web_ota"
+        "canif"
+        "fct"
+        "inmp441"
     PRIV_REQUIRES
         driver
         esp_driver_twai
