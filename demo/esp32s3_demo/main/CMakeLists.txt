@@ -27,6 +27,17 @@ set(DEMO_BLE_SRCS
     "${DEMO_BLE_DIR}/service/ble_log.c"
 )
 
+# 网页 OTA 功能层：main/web_ota/
+# 页面用 EMBED_FILES 嵌入，符号名由构建系统按文件 basename 生成
+# （_binary_ota_page_html_start），所以引用处不写目录。
+set(DEMO_WEB_OTA_DIR "${CMAKE_CURRENT_LIST_DIR}/web_ota")
+set(DEMO_WEB_OTA_SRCS
+    "${DEMO_WEB_OTA_DIR}/web_ota.c"
+    "${DEMO_WEB_OTA_DIR}/web_ota_ap.c"
+    "${DEMO_WEB_OTA_DIR}/web_ota_http.c"
+    "${DEMO_WEB_OTA_DIR}/web_ota_slot.c"
+)
+
 idf_component_register(
     SRCS
         "main.c"
@@ -35,8 +46,10 @@ idf_component_register(
         "inmp441_demo.c"
         ${DEMO_SRCS}
         ${DEMO_BLE_SRCS}
+        ${DEMO_WEB_OTA_SRCS}
     INCLUDE_DIRS
         "."
+        "web_ota"
     PRIV_REQUIRES
         driver
         esp_driver_twai
@@ -45,6 +58,16 @@ idf_component_register(
         freertos
         bt
         nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_server
+        app_update
+        esp_app_format
+        esp_hw_support
+        spi_flash
+    EMBED_FILES
+        "web_ota/page/ota_page.html"
 )
 
 target_include_directories(${COMPONENT_LIB} PRIVATE

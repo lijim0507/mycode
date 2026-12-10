@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32-S3 网页固件升级</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px 16px 40px;
+            font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+            font-size: 16px;
+            color: #1f2933;
+            background: #eef1f5;
+        }
+
+        main {
+            max-width: 560px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            margin: 0 0 20px;
+            font-size: 24px;
+            text-align: center;
+        }
+
+        .card {
+            padding: 18px;
+            margin-bottom: 16px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, .06);
+        }
+
+        .card h2 {
+            margin: 0 0 12px;
+            font-size: 17px;
+            color: #34495e;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            font-size: 15px;
+        }
+
+        .row span:first-child {
+            color: #667085;
+        }
+
+        .row span:last-child {
+            font-family: ui-monospace, Consolas, monospace;
+        }
+
+        button {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            font-size: 17px;
+            font-family: inherit;
+            font-weight: 700;
+            color: #fff;
+            background: #1d4ed8;
+            border: 0;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: #98a2b3;
+            cursor: not-allowed;
+        }
+
+        button.secondary {
+            margin-top: 12px;
+            background: #047857;
+        }
+
+        input[type=file] {
+            display: none;
+        }
+
+        .picker {
+            display: block;
+            padding: 12px;
+            text-align: center;
+            color: #1d4ed8;
+            border: 2px dashed #bfdbfe;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        .filename {
+            margin: 10px 0;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 14px;
+            color: #475467;
+            word-break: break-all;
+        }
+
+        .bar {
+            height: 10px;
+            margin: 12px 0 8px;
+            background: #e4e7ec;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .bar div {
+            width: 0;
+            height: 100%;
+            background: #1d4ed8;
+            transition: width .2s;
+        }
+
+        .hint {
+            min-height: 22px;
+            font-size: 14px;
+            color: #475467;
+            text-align: center;
+        }
+
+        .hint.bad {
+            color: #b42318;
+        }
+
+        .hint.good {
+            color: #047857;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1>网页固件升级</h1>
+
+        <section class="card">
+            <h2>设备状态</h2>
+            <div class="row"><span>运行版本</span><span id="running">-</span></div>
+            <div class="row"><span>状态</span><span id="state">-</span></div>
+            <div class="row"><span>新版本</span><span id="newver">-</span></div>
+            <div class="row"><span>目标分区</span><span id="partition">-</span></div>
+        </section>
+
+        <section class="card">
+            <h2>上传固件</h2>
+            <label class="picker" for="file">选择 .bin 固件</label>
+            <input type="file" id="file" accept=".bin,application/octet-stream">
+            <div class="filename" id="filename">未选择文件</div>
+            <button id="upload" disabled>开始传输</button>
+            <div class="bar"><div id="progress"></div></div>
+            <div class="hint" id="hint"></div>
+        </section>
+
+        <section class="card" id="applycard" style="display:none">
+            <h2>升级</h2>
+            <p class="filename" style="margin:0 0 12px">新固件已写入备用槽，点击后切换启动槽。</p>
+            <button class="secondary" id="apply">重启并升级</button>
+        </section>
+    </main>
+
+    <script>
+        var STATE_TEXT = ['空闲', '接收中', '已就绪', '失败'];
+        var stateEl = document.getElementById('state');
+        var runningEl = document.getElementById('running');
+        var newverEl = document.getElementById('newver');
+        var partitionEl = document.getElementById('partition');
+        var fileEl = document.getElementById('file');
+        var nameEl = document.getElementById('filename');
+        var uploadEl = document.getElementById('upload');
+        var applyCard = document.getElementById('applycard');
+        var applyEl = document.getElementById('apply');
+        var barEl = document.getElementById('progress');
+        var hintEl = document.getElementById('hint');
+        var busy = false;
+
+        function setHint(text, cls) {
+            hintEl.textContent = text || '';
+            hintEl.className = 'hint' + (cls ? ' ' + cls : '');
+        }
+
+        function renderStatus(st) {
+            stateEl.textContent = STATE_TEXT[st.state] || '未知';
+            runningEl.textContent = st.running || '-';
+            newverEl.textContent = st.new || '-';
+            partitionEl.textContent = st.partition || '-';
+
+            /* 只有"已就绪"才允许切槽；上传中/空闲都藏起来，避免误点 */
+            applyCard.style.display = (st.state === 2) ? 'block' : 'none';
+
+            if (!busy && st.state === 1 && st.total > 0) {
+                var pct = Math.floor(st.received * 100 / st.total);
+                barEl.style.width = pct + '%';
+                setHint('设备正在接收：' + pct + '%');
+            }
+        }
+
+        function poll() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', '/api/ota', true);
+            xhr.onload = function () {
+                if (xhr.status !== 200) {
+                    return;
+                }
+                try {
+                    renderStatus(JSON.parse(xhr.responseText));
+                } catch (e) {
+                    setHint('状态解析失败', 'bad');
+                }
+            };
+            xhr.send();
+        }
+
+        fileEl.addEventListener('change', function () {
+            if (fileEl.files.length > 0) {
+                nameEl.textContent = fileEl.files[0].name;
+                uploadEl.disabled = false;
+                setHint('');
+            } else {
+                nameEl.textContent = '未选择文件';
+                uploadEl.disabled = true;
+            }
+        });
+
+        uploadEl.addEventListener('click', function () {
+            if (fileEl.files.length === 0) {
+                return;
+            }
+
+            var file = fileEl.files[0];
+            var xhr = new XMLHttpRequest();
+
+            busy = true;
+            uploadEl.disabled = true;
+            applyCard.style.display = 'none';
+            setHint('开始传输…');
+
+            xhr.open('POST', '/fw', true);
+            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+            xhr.setRequestHeader('X-File-Name', file.name);
+
+            xhr.upload.onprogress = function (ev) {
+                if (ev.lengthComputable) {
+                    var pct = Math.floor(ev.loaded * 100 / ev.total);
+                    barEl.style.width = pct + '%';
+                    setHint('传输中：' + pct + '%');
+                }
+            };
+
+            xhr.onload = function () {
+                busy = false;
+                uploadEl.disabled = false;
+                if (xhr.status === 200) {
+                    barEl.style.width = '100%';
+                    setHint('传输完成，设备正在校验…', 'good');
+                } else {
+                    setHint('传输失败：' + (xhr.responseText || xhr.status), 'bad');
+                    barEl.style.width = '0';
+                }
+                poll();
+            };
+
+            xhr.onerror = function () {
+                busy = false;
+                uploadEl.disabled = false;
+                barEl.style.width = '0';
+                setHint('连接中断，请重新上传', 'bad');
+            };
+
+            xhr.send(file);
+        });
+
+        applyEl.addEventListener('click', function () {
+            applyEl.disabled = true;
+            setHint('已切换，设备重启中…', 'good');
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/apply', true);
+            xhr.onload = function () {
+                var text = '已切换启动槽，请断电重启设备';
+                try {
+                    var res = JSON.parse(xhr.responseText);
+                    if (res.reboot) {
+                        text = '已切换，设备正在重启…';
+                    }
+                } catch (e) {
+                    /* 响应不是 JSON 时保留默认文案 */
+                }
+                setHint(text, 'good');
+                applyCard.style.display = 'none';
+            };
+            xhr.onerror = function () {
+                /* 设备可能已经重启，连接中断属正常现象 */
+                setHint('设备正在重启，请稍后重新连接', 'good');
+            };
+            xhr.send();
+        });
+
+        poll();
+        setInterval(poll, 1000);
+    </script>
+</body>
+
+</html>
