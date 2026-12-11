@@ -48,11 +48,11 @@ typedef struct
 /**
  * @brief 启动 HTTP 服务并挂载 5 个 URI
  *
- *   GET  /            打开升级页
- *   GET  /upgrade     打开升级页（与 / 同一个页面）
+ *   GET  /            打开 OTA 页
+ *   GET  /ota         打开 OTA 页（与 / 同一个页面）
  *   GET  /api/status  查询升级状态 JSON
  *   POST /api/upload  上传固件镜像（原始二进制 body，按 Content-Length 收取）
- *   POST /api/upgrade 执行升级：切启动槽（成功后按 p_reboot 决定是否延时重启）
+ *   POST /api/ota     执行 OTA：切启动槽（成功后按 p_reboot 决定是否延时重启）
  *
  * @param port 监听端口；0 = 80
  * @param p_cb 回调集合，任一必填项为空会被拒绝
