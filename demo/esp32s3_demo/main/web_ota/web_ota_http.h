@@ -51,7 +51,7 @@ void web_ota_http_stop(void);
 int web_ota_http_apply(void);
 
 /**
- * @brief 取状态快照（供上层门面与页面共用同一份数据）
+ * @brief 取状态快照（页面 JSON 与外部查询共用这一份数据）
  *
  * @param out 输出缓冲；NULL 时忽略
  */

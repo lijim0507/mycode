@@ -75,9 +75,9 @@ typedef struct
 /*
  * 本目录提供"网页上传固件并升级本机"的完整功能（B1：只升本机，不做从机分发）：
  *
- *   web_ota.c        生命周期与门面：配置、NVS/SoftAP/HTTP 起停、对外 API 转发
+ *   web_ota.c        生命周期：配置、NVS/SoftAP/HTTP 起停
  *   web_ota_ap.c     SoftAP 胶水：esp_netif + esp_wifi + 事件
- *   web_ota_http.c   操作实现：路由表、上传会话状态、状态 JSON、执行 OTA 与重启
+ *   web_ota_http.c   操作实现与状态接口：路由、上传会话、状态、执行 OTA 与重启
  *   web_ota_slot.c   镜像层：esp_ota 三阶段、镜像工程名校验、切启动槽、回滚确认
  *   page/ota_page.html  网页本体（CMake 里以 EMBED_FILES 嵌入）
  *
@@ -113,20 +113,6 @@ int web_ota_init(const web_ota_config_t *config);
  * 幂等：未初始化时直接返回。半截上传在这里被丢弃。
  */
 void web_ota_deinit(void);
-
-/**
- * @brief 把已暂存的镜像设为下次启动分区（只切槽，不重启）
- *
- * @return 0 成功, -1 当前没有已暂存镜像, -2 esp_ota_set_boot_partition 失败
- */
-int web_ota_apply(void);
-
-/**
- * @brief 取状态快照
- *
- * @param out 输出缓冲；NULL 时忽略
- */
-void web_ota_get_status(web_ota_status_t *out);
 
 #ifdef __cplusplus
 }

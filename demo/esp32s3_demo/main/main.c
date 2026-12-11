@@ -58,14 +58,6 @@ void app_main(void)
     {
         ESP_LOGE(APP_TAG, "web_ota_init failed");
     }
-    else
-    {
-        web_ota_status_t ota_status;
-
-        /* 公开 API 的读取示例：状态快照随时可查，页面走的是同一个数据源 */
-        web_ota_get_status(&ota_status);
-        ESP_LOGI(APP_TAG, "web_ota: state=%d running=%s", (int)ota_status.state, ota_status.running_version);
-    }
 
     if (ble_init() != 0)
     {
