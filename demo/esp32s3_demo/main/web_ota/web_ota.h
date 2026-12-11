@@ -75,11 +75,14 @@ typedef struct
 /*
  * 本目录提供"网页上传固件并升级本机"的完整功能（B1：只升本机，不做从机分发）：
  *
- *   web_ota.c        生命周期与策略：init 顺序、5 个上传回调、状态机、状态 JSON
+ *   web_ota.c        生命周期与门面：配置、NVS/SoftAP/HTTP 起停、对外 API 转发
  *   web_ota_ap.c     SoftAP 胶水：esp_netif + esp_wifi + 事件
- *   web_ota_http.c   HTTP 胶水：路由、页面、流式 body、apply 后延时重启
+ *   web_ota_http.c   操作实现：路由表、上传会话状态、状态 JSON、执行 OTA 与重启
  *   web_ota_slot.c   镜像层：esp_ota 三阶段、镜像工程名校验、切启动槽、回滚确认
  *   page/ota_page.html  网页本体（CMake 里以 EMBED_FILES 嵌入）
+ *
+ * 加新的网页操作时只改 web_ota_http.c：加一个处理函数、按操作分区加一条路由；
+ * 回调只保留给"需求固定的接口"（当前没有），不随网页操作增长。
  *
  * 三条边界规则（改动时保持）：
  *   1. 只有 web_ota_slot.c 包含 esp_ota_ops.h / esp_app_format.h；
