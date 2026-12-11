@@ -2,9 +2,9 @@
 /*                              Includes                                    */
 /****************************************************************************/
 
-#define TAG "WEB_OTA_SLOT"
+#define TAG "WEB_OTA_FLASH"
 
-#include "web_ota_slot.h"
+#include "web_ota_flash.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -26,7 +26,7 @@
 /*                      Prototypes Of Local Functions                       */
 /****************************************************************************/
 
-static void web_ota_slot_copy_text(char *dst, const char *src, uint32_t size);
+static void web_ota_flash_copy_text(char *dst, const char *src, uint32_t size);
 
 /****************************************************************************/
 /*                          Global Variables                                */
@@ -51,7 +51,7 @@ static char g_running_version[WEB_OTA_TEXT_MAX];
 /**
  * @brief 记录运行版本并关闭回滚待确认态
  */
-void web_ota_slot_confirm_boot(void)
+void web_ota_flash_confirm_boot(void)
 {
     const esp_app_desc_t *desc = esp_app_get_description();
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -60,7 +60,7 @@ void web_ota_slot_confirm_boot(void)
     /* 读不到描述符时版本留空，不影响后续升级流程 */
     if (desc != NULL)
     {
-        web_ota_slot_copy_text(g_running_version, desc->version, sizeof(g_running_version));
+        web_ota_flash_copy_text(g_running_version, desc->version, sizeof(g_running_version));
     }
 
     /* 初始化成功才清待确认态；失败则不标记，让 bootloader 回滚 */
@@ -82,7 +82,7 @@ void web_ota_slot_confirm_boot(void)
  *
  * @return 静态字符串；未初始化时为空串
  */
-const char *web_ota_slot_running_version(void)
+const char *web_ota_flash_running_version(void)
 {
     return g_running_version;
 }
@@ -93,7 +93,7 @@ const char *web_ota_slot_running_version(void)
  * @param total 镜像总字节数
  * @return 0 成功, -1 已有会话 / 无 OTA 分区 / esp_ota_begin 失败
  */
-int web_ota_slot_open(uint32_t total)
+int web_ota_flash_open(uint32_t total)
 {
     esp_err_t ret;
 
@@ -108,7 +108,7 @@ int web_ota_slot_open(uint32_t total)
     g_target = esp_ota_get_next_update_partition(NULL);
     if (g_target == NULL)
     {
-        ESP_LOGE(TAG, "no OTA update partition (partition table needs two OTA slots)");
+        ESP_LOGE(TAG, "no OTA update partition (partition table needs two OTA app partitions)");
         return -1;
     }
 
@@ -133,7 +133,7 @@ int web_ota_slot_open(uint32_t total)
  * @param len    字节数
  * @return 0 成功, -1 没有打开的会话或写 flash 失败
  */
-int web_ota_slot_write(const void *p_data, uint32_t len)
+int web_ota_flash_write(const void *p_data, uint32_t len)
 {
     esp_err_t ret;
 
@@ -161,7 +161,7 @@ int web_ota_slot_write(const void *p_data, uint32_t len)
  * @param p_out              成功时回填镜像信息；可为 NULL
  * @return 0 成功, -1 校验失败, -2 工程名不匹配
  */
-int web_ota_slot_finish(const char *p_expected_project, web_ota_slot_info_t *p_out)
+int web_ota_flash_finish(const char *p_expected_project, web_ota_flash_info_t *p_out)
 {
     esp_app_desc_t desc;
     esp_err_t ret;
@@ -199,9 +199,9 @@ int web_ota_slot_finish(const char *p_expected_project, web_ota_slot_info_t *p_o
     /* 调用方不需要镜像信息时跳过填充 */
     if (p_out != NULL)
     {
-        web_ota_slot_copy_text(p_out->version, desc.version, sizeof(p_out->version));
-        web_ota_slot_copy_text(p_out->project, desc.project_name, sizeof(p_out->project));
-        web_ota_slot_copy_text(p_out->partition, g_target->label, sizeof(p_out->partition));
+        web_ota_flash_copy_text(p_out->version, desc.version, sizeof(p_out->version));
+        web_ota_flash_copy_text(p_out->project, desc.project_name, sizeof(p_out->project));
+        web_ota_flash_copy_text(p_out->partition, g_target->label, sizeof(p_out->partition));
     }
 
     ESP_LOGI(TAG, "image staged: project=%s version=%s partition=%s", desc.project_name, desc.version,
@@ -212,7 +212,7 @@ int web_ota_slot_finish(const char *p_expected_project, web_ota_slot_info_t *p_o
 /**
  * @brief 放弃本次写入（幂等）
  */
-void web_ota_slot_abort(void)
+void web_ota_flash_abort(void)
 {
     /* 没有进行中的写入时幂等返回 */
     if (!g_open)
@@ -231,7 +231,7 @@ void web_ota_slot_abort(void)
  *
  * @return 0 成功, -1 没有暂存目标, -2 切槽失败
  */
-int web_ota_slot_apply(void)
+int web_ota_flash_apply(void)
 {
     esp_err_t ret;
 
@@ -263,7 +263,7 @@ int web_ota_slot_apply(void)
  * @param src  源字段
  * @param size 目标缓冲字节数
  */
-static void web_ota_slot_copy_text(char *dst, const char *src, uint32_t size)
+static void web_ota_flash_copy_text(char *dst, const char *src, uint32_t size)
 {
     /* 目标非法时直接返回，调用方保证缓冲有效 */
     if ((dst == NULL) || (size == 0U))

@@ -78,14 +78,14 @@ typedef struct
  *   web_ota.c        生命周期：配置、NVS/SoftAP/HTTP 起停
  *   web_ota_ap.c     SoftAP 胶水：esp_netif + esp_wifi + 事件
  *   web_ota_http.c   操作实现与状态接口：路由、上传会话、状态、执行 OTA 与重启
- *   web_ota_slot.c   镜像层：esp_ota 三阶段、镜像工程名校验、切启动槽、回滚确认
+ *   web_ota_flash.c   镜像层：esp_ota 三阶段、镜像工程名校验、切启动槽、回滚确认
  *   page/ota_page.html  网页本体（CMake 里以 EMBED_FILES 嵌入）
  *
  * 加新的网页操作时只改 web_ota_http.c：加一个处理函数、按操作分区加一条路由；
  * 回调只保留给"需求固定的接口"（当前没有），不随网页操作增长。
  *
  * 三条边界规则（改动时保持）：
- *   1. 只有 web_ota_slot.c 包含 esp_ota_ops.h / esp_app_format.h；
+ *   1. 只有 web_ota_flash.c 包含 esp_ota_ops.h / esp_app_format.h；
  *   2. 只有 web_ota_ap.c / web_ota_http.c 包含 esp_wifi.h / esp_http_server.h；
  *   3. 应用只包含 web_ota.h，其余头文件都是本目录内部接口。
  *

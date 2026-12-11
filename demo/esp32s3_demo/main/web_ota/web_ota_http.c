@@ -15,7 +15,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 
-#include "web_ota_slot.h"
+#include "web_ota_flash.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -98,7 +98,7 @@ static uint32_t g_received;
 static uint32_t g_total;
 
 /** @brief 已暂存镜像的信息。 */
-static web_ota_slot_info_t g_info;
+static web_ota_flash_info_t g_info;
 
 /** @brief 接收缓冲（单会话、httpd 任务串行使用）。 */
 static char g_recv_buf[WEB_OTA_CHUNK_SIZE];
@@ -202,7 +202,7 @@ int web_ota_http_apply(void)
     }
 
     /* 切槽失败保留 STAGED 状态，调用方可以重试 */
-    if (web_ota_slot_apply() != 0)
+    if (web_ota_flash_apply() != 0)
     {
         return -2;
     }
@@ -232,7 +232,7 @@ void web_ota_http_get_status(web_ota_status_t *out)
     out->received = g_received;
     out->total = g_total;
 
-    strncpy(out->running_version, web_ota_slot_running_version(), sizeof(out->running_version) - 1U);
+    strncpy(out->running_version, web_ota_flash_running_version(), sizeof(out->running_version) - 1U);
     strncpy(out->new_version, g_info.version, sizeof(out->new_version) - 1U);
     strncpy(out->project, g_info.project, sizeof(out->project) - 1U);
     strncpy(out->partition, g_info.partition, sizeof(out->partition) - 1U);
@@ -319,7 +319,7 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
     }
 
     /* 分区不可用或已被占用：不进入接收状态 */
-    if (web_ota_slot_open((uint32_t)p_req->content_len) != 0)
+    if (web_ota_flash_open((uint32_t)p_req->content_len) != 0)
     {
         g_state = WEB_OTA_STATE_ERROR;
         return httpd_resp_send_err(p_req, HTTPD_409_CONFLICT, "cannot open update partition");
@@ -353,7 +353,7 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
             break;
         }
         /* 写 flash 失败：停止接收，交给统一收尾丢弃半截数据 */
-        if (web_ota_slot_write(g_recv_buf, (uint32_t)got) != 0)
+        if (web_ota_flash_write(g_recv_buf, (uint32_t)got) != 0)
         {
             ESP_LOGE(TAG, "write rejected at %u/%u", (unsigned)(g_total - remaining), (unsigned)g_total);
             ret = ESP_FAIL;
@@ -367,7 +367,7 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
     if (ret != ESP_OK)
     {
         /* 失败路径统一 abort：只丢非运行槽，运行中的固件不受影响 */
-        web_ota_slot_abort();
+        web_ota_flash_abort();
         g_state = WEB_OTA_STATE_IDLE;
         g_received = 0U;
         g_total = 0U;
@@ -375,7 +375,7 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
     }
 
     /* 镜像格式非法或工程名不符：旧固件保持可启动 */
-    if (web_ota_slot_finish(g_expected_project, &g_info) != 0)
+    if (web_ota_flash_finish(g_expected_project, &g_info) != 0)
     {
         /* 镜像格式非法或工程名不匹配：旧固件仍然完好 */
         g_state = WEB_OTA_STATE_ERROR;

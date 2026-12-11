@@ -35,7 +35,7 @@ set(DEMO_WEB_OTA_SRCS
     "${DEMO_WEB_OTA_DIR}/web_ota.c"
     "${DEMO_WEB_OTA_DIR}/web_ota_ap.c"
     "${DEMO_WEB_OTA_DIR}/web_ota_http.c"
-    "${DEMO_WEB_OTA_DIR}/web_ota_slot.c"
+    "${DEMO_WEB_OTA_DIR}/web_ota_flash.c"
 )
 
 # demo 包装层按功能分目录：canif/、fct/、inmp441/；ble/ 与 web_ota/ 各自成层（见上）。

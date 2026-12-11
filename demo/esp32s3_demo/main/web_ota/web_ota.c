@@ -13,7 +13,7 @@
 
 #include "web_ota_ap.h"
 #include "web_ota_http.h"
-#include "web_ota_slot.h"
+#include "web_ota_flash.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -72,7 +72,7 @@ int web_ota_init(const web_ota_config_t *config)
         port = config->http_port;
         reboot_after_apply = config->reboot_after_apply;
 
-        /* NULL 表示沿用默认工程名；空串由 slot 层解释为不校验 */
+        /* NULL 表示沿用默认工程名；空串由 flash 层解释为不校验 */
         if (config->expected_project_name != NULL)
         {
             p_project = config->expected_project_name;
@@ -111,7 +111,7 @@ int web_ota_init(const web_ota_config_t *config)
     }
 
     /* 整套服务起来了才算本次启动健康；放在最后，失败时让 bootloader 回滚 */
-    web_ota_slot_confirm_boot();
+    web_ota_flash_confirm_boot();
 
     g_initialized = true;
     ESP_LOGI(TAG, "web ota ready: join \"%s\", open http://%s/ota", web_ota_ap_get_ssid(), web_ota_ap_get_ip());
@@ -131,7 +131,7 @@ void web_ota_deinit(void)
 
     web_ota_http_stop();
     web_ota_ap_stop();
-    web_ota_slot_abort();
+    web_ota_flash_abort();
 
     g_initialized = false;
     ESP_LOGI(TAG, "deinitialized");
