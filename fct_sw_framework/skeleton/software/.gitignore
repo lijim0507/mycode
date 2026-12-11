@@ -1,0 +1,12 @@
+build/
+build_*/
+build_*.log
+sdkconfig
+sdkconfig.old
+__pycache__/
+.clangd
+.vscode/
+release/
+dependencies.lock
+.cache/
+managed_components/
