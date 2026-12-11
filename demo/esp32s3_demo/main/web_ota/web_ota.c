@@ -189,7 +189,7 @@ int web_ota_init(const web_ota_config_t *config)
     web_ota_slot_confirm_boot();
 
     g_initialized = true;
-    ESP_LOGI(TAG, "web ota ready: join \"%s\", open http://%s/ota", web_ota_ap_get_ssid(), web_ota_ap_get_ip());
+    ESP_LOGI(TAG, "web ota ready: join \"%s\", open http://%s/upgrade", web_ota_ap_get_ssid(), web_ota_ap_get_ip());
     return 0;
 }
 

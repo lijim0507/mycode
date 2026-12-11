@@ -205,7 +205,7 @@
 
         function poll() {
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', '/api/ota', true);
+            xhr.open('GET', '/api/status', true);
             xhr.onload = function () {
                 if (xhr.status !== 200) {
                     return;
@@ -243,7 +243,7 @@
             applyCard.style.display = 'none';
             setHint('开始传输…');
 
-            xhr.open('POST', '/fw', true);
+            xhr.open('POST', '/api/upload', true);
             xhr.setRequestHeader('Content-Type', 'application/octet-stream');
             xhr.setRequestHeader('X-File-Name', file.name);
 
@@ -283,7 +283,7 @@
             setHint('已切换，设备重启中…', 'good');
 
             var xhr = new XMLHttpRequest();
-            xhr.open('POST', '/api/apply', true);
+            xhr.open('POST', '/api/upgrade', true);
             xhr.onload = function () {
                 var text = '已切换启动槽，请断电重启设备';
                 try {

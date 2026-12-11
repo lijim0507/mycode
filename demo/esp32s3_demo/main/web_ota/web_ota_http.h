@@ -34,7 +34,7 @@ typedef struct
     /** @brief 上传失败或客户端中断（幂等） */
     void (*on_abort)(void);
 
-    /** @brief 组装 `GET /api/ota` 的状态 JSON（NUL 结尾） */
+    /** @brief 组装 `GET /api/status` 的状态 JSON（NUL 结尾） */
     void (*on_status_json)(char *p_buf, uint32_t size);
 
     /** @brief 执行 apply；*p_reboot 由实现决定是否自动重启 */
@@ -48,11 +48,11 @@ typedef struct
 /**
  * @brief 启动 HTTP 服务并挂载 5 个 URI
  *
- *   GET  /            网页
- *   GET  /ota         网页（与 / 同一个页面）
- *   GET  /api/ota     状态 JSON
- *   POST /fw          镜像上传（原始二进制 body，按 Content-Length 收取）
- *   POST /api/apply   切换启动槽（成功后按 p_reboot 决定是否延时重启）
+ *   GET  /            打开升级页
+ *   GET  /upgrade     打开升级页（与 / 同一个页面）
+ *   GET  /api/status  查询升级状态 JSON
+ *   POST /api/upload  上传固件镜像（原始二进制 body，按 Content-Length 收取）
+ *   POST /api/upgrade 执行升级：切启动槽（成功后按 p_reboot 决定是否延时重启）
  *
  * @param port 监听端口；0 = 80
  * @param p_cb 回调集合，任一必填项为空会被拒绝

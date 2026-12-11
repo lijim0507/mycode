@@ -30,6 +30,13 @@
 /** @brief 允许的最大上传字节数（4 MB），挡住异常请求。 */
 #define WEB_OTA_HTTP_BODY_MAX           (4U * 1024U * 1024U)
 
+/* URI 按"操作"命名：页面能用到的四个操作各占一个，页面里的 fetch 与这里一一对应。 */
+#define WEB_OTA_HTTP_URI_PAGE           "/"             /**< 打开升级页 */
+#define WEB_OTA_HTTP_URI_PAGE_ALT       "/upgrade"      /**< 同上（别名，便于直接输入地址） */
+#define WEB_OTA_HTTP_URI_STATUS         "/api/status"   /**< 查询升级状态 */
+#define WEB_OTA_HTTP_URI_UPLOAD         "/api/upload"   /**< 上传固件镜像 */
+#define WEB_OTA_HTTP_URI_UPGRADE        "/api/upgrade"  /**< 执行升级：切启动槽并按需重启 */
+
 /****************************************************************************/
 /*                              Typedefs                                    */
 /****************************************************************************/
@@ -39,7 +46,7 @@
 /****************************************************************************/
 
 /**
- * @brief `GET /` 与 `GET /ota`：返回内嵌网页
+ * @brief `GET /` 与 `GET /upgrade`：返回内嵌网页
  *
  * @param p_req HTTP 请求
  * @return esp_err_t
@@ -47,7 +54,7 @@
 static esp_err_t web_ota_http_page_get(httpd_req_t *p_req);
 
 /**
- * @brief `GET /api/ota`：返回状态 JSON
+ * @brief `GET /api/status`：返回升级状态 JSON
  *
  * @param p_req HTTP 请求
  * @return esp_err_t
@@ -55,7 +62,7 @@ static esp_err_t web_ota_http_page_get(httpd_req_t *p_req);
 static esp_err_t web_ota_http_status_get(httpd_req_t *p_req);
 
 /**
- * @brief `POST /fw`：按 Content-Length 流式接收镜像并交给策略层
+ * @brief `POST /api/upload`：按 Content-Length 流式接收镜像并交给策略层
  *
  * @param p_req HTTP 请求
  * @return esp_err_t
@@ -63,12 +70,12 @@ static esp_err_t web_ota_http_status_get(httpd_req_t *p_req);
 static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req);
 
 /**
- * @brief `POST /api/apply`：切换启动槽，必要时延时重启
+ * @brief `POST /api/upgrade`：切换启动槽，必要时延时重启
  *
  * @param p_req HTTP 请求
  * @return esp_err_t
  */
-static esp_err_t web_ota_http_apply_post(httpd_req_t *p_req);
+static esp_err_t web_ota_http_upgrade_post(httpd_req_t *p_req);
 
 /**
  * @brief 注册一条 URI 路由
@@ -154,11 +161,11 @@ int web_ota_http_start(uint16_t port, const web_ota_http_cb_t *p_cb)
         return -2;
     }
 
-    if ((web_ota_http_register("/", HTTP_GET, web_ota_http_page_get) != 0) ||
-        (web_ota_http_register("/ota", HTTP_GET, web_ota_http_page_get) != 0) ||
-        (web_ota_http_register("/api/ota", HTTP_GET, web_ota_http_status_get) != 0) ||
-        (web_ota_http_register("/fw", HTTP_POST, web_ota_http_upload_post) != 0) ||
-        (web_ota_http_register("/api/apply", HTTP_POST, web_ota_http_apply_post) != 0))
+    if ((web_ota_http_register(WEB_OTA_HTTP_URI_PAGE, HTTP_GET, web_ota_http_page_get) != 0) ||
+        (web_ota_http_register(WEB_OTA_HTTP_URI_PAGE_ALT, HTTP_GET, web_ota_http_page_get) != 0) ||
+        (web_ota_http_register(WEB_OTA_HTTP_URI_STATUS, HTTP_GET, web_ota_http_status_get) != 0) ||
+        (web_ota_http_register(WEB_OTA_HTTP_URI_UPLOAD, HTTP_POST, web_ota_http_upload_post) != 0) ||
+        (web_ota_http_register(WEB_OTA_HTTP_URI_UPGRADE, HTTP_POST, web_ota_http_upgrade_post) != 0))
     {
         (void)httpd_stop(g_server);
         g_server = NULL;
@@ -263,7 +270,7 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
     return httpd_resp_sendstr(p_req, "{\"ok\":1}");
 }
 
-static esp_err_t web_ota_http_apply_post(httpd_req_t *p_req)
+static esp_err_t web_ota_http_upgrade_post(httpd_req_t *p_req)
 {
     bool reboot = false;
     char json[64];
