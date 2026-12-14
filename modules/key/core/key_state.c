@@ -1,7 +1,7 @@
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
-#include "key.h"
+#include "key_internal.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -15,52 +15,59 @@
 /*                      Prototypes Of Local Functions                       */
 /****************************************************************************/
 
-static void key_state_enter_press(key_t *key, uint32_t tick);
-static void key_state_enter_release(key_t *key, uint32_t tick);
-static void key_state_check_long_press(key_t *key, uint32_t tick);
-static void key_state_check_repeat(key_t *key, uint32_t tick);
-static void key_state_check_click_timeout(key_t *key, uint32_t tick);
-
-/****************************************************************************/
-/*                          External Declarations                           */
-/****************************************************************************/
-
-void key_event_dispatch(key_t *key, key_event_t event);
+static void        key_state_enter(key_t *key, key_state_t state);
+static key_event_t key_state_idle(key_t *key);
+static key_event_t key_state_press(key_t *key);
+static key_event_t key_state_release(key_t *key);
+static key_event_t key_state_long_hold(key_t *key);
 
 /****************************************************************************/
 /*                          Exported Functions                              */
 /****************************************************************************/
 
 /**
- * @brief  状态机处理（在稳定电平变化时调用）
+ * @brief  状态机处理（每次扫描都调用）
  * @param  key 按键对象指针
- * @note   同时处理时间驱动事件（长按、连击、双击超时），因此每次 key_scan()
- *         都会调用（即使 level 未变化）。
+ * @return 本键本轮产生的事件，没有则返回 KEY_EVENT_NONE
+ * @note   按按下状态而非边沿推进：先看消抖后的 pressed 与当前阶段是否相符，
+ *         不符就迁移阶段并产出过程事件；相符则用 ticks 做时间驱动检查。
+ *         因此漏扫几轮不会丢事件，只是判定被推迟。KEY_ST_NONE 只出现在上电
+ *         尚未确认过“松开”的阶段。每轮最多一条事件。
  */
-void key_state_process(key_t *key)
+key_event_t key_state_process(key_t *key)
 {
-    uint32_t tick = key->get_tick();
-
-    /* 边沿检测：稳定电平发生变化 */
-    if (key->stable_level != key->last_stable_level) {
-
-        key->last_stable_level = key->stable_level;
-
-        if (key->stable_level) {
-            key_state_enter_press(key, tick);
-        } else {
-            key_state_enter_release(key, tick);
-        }
+    /* 上电保护：状态未知，直到滤波层确认过一次“松开” */
+    if (!key->ready)
+    {
+        key->state = KEY_ST_NONE;
+        return KEY_EVENT_NONE;
     }
 
-    /* 时间驱动：长按检测 */
-    key_state_check_long_press(key, tick);
+    if (key->state == KEY_ST_NONE)
+    {
+        key_state_enter(key, KEY_ST_IDLE);
+    }
 
-    /* 时间驱动：连击检测 */
-    key_state_check_repeat(key, tick);
+    switch (key->state)
+    {
+    case KEY_ST_IDLE:
+        return key_state_idle(key);
 
-    /* 时间驱动：双击超时检测 */
-    key_state_check_click_timeout(key, tick);
+    case KEY_ST_PRESS:
+    case KEY_ST_MULTI:
+        return key_state_press(key);
+
+    case KEY_ST_RELEASE:
+        return key_state_release(key);
+
+    case KEY_ST_LONG_HOLD:
+        return key_state_long_hold(key);
+
+    case KEY_ST_NONE:
+    default:
+        key_state_enter(key, KEY_ST_IDLE);
+        return KEY_EVENT_NONE;
+    }
 }
 
 /****************************************************************************/
@@ -68,100 +75,132 @@ void key_state_process(key_t *key)
 /****************************************************************************/
 
 /**
- * @brief  进入按下状态
+ * @brief  迁移到指定阶段并重置阶段计时
+ * @param  key   按键对象指针
+ * @param  state 目标阶段
+ * @note   阶段是互斥的，所以一个 ticks 就能同时充当长按计时、双击窗口和
+ *         连发间隔，不必为每个阈值各存一个时间戳。
  */
-static void key_state_enter_press(key_t *key, uint32_t tick)
+static void key_state_enter(key_t *key, key_state_t state)
 {
-    key->state          = KEY_ST_PRESSED;
-    key->long_triggered = 0;
-    key->press_tick     = tick;
-    key->last_repeat_tick = tick;
-
-    /* 双击计数：若前次释放仍在超时窗口内，递加 */
-    /* （click_count 在 release 时已加，此处仅检查是否需要 reset） */
-
-    key_event_dispatch(key, KEY_EVENT_PRESS);
+    key->state = state;
+    key->ticks = 0;
 }
 
 /**
- * @brief  进入释放状态
+ * @brief  空闲阶段：等待第一次按下
+ * @param  key 按键对象指针
+ * @return 按下时返回 KEY_EVENT_PRESS，否则 KEY_EVENT_NONE
+ * @note   每次从空闲开始新的一轮，repeat 从 1 重新计数。
  */
-static void key_state_enter_release(key_t *key, uint32_t tick)
+static key_event_t key_state_idle(key_t *key)
 {
-    if (!key->long_triggered) {
-        /* 短按释放：累积 click 计数并启动双击超时 */
-        key->click_count++;
-        key->click_timeout_tick = tick;
+    if (!key->pressed)
+    {
+        return KEY_EVENT_NONE;
     }
 
-    key->state = KEY_ST_IDLE;
-    key_event_dispatch(key, KEY_EVENT_RELEASE);
+    key->repeat = 1;
+    key_state_enter(key, KEY_ST_PRESS);
+
+    return KEY_EVENT_PRESS;
 }
 
 /**
- * @brief  检查长按超时
+ * @brief  按住阶段：KEY_ST_PRESS 与 KEY_ST_MULTI 共用
+ * @param  key 按键对象指针
+ * @return 松开返回 KEY_EVENT_RELEASE，超过长按阈值返回 KEY_EVENT_LONG_PRESS，
+ *         否则 KEY_EVENT_NONE
+ * @note   MULTI 是双击窗口内的第二次按下，判定逻辑与首次按下完全一致，
+ *         区别只在 repeat 已经累加过。进入长按时清零 repeat，长按不计连击。
  */
-static void key_state_check_long_press(key_t *key, uint32_t tick)
+static key_event_t key_state_press(key_t *key)
 {
-    if (key->state != KEY_ST_PRESSED) {
-        return;
+    if (!key->pressed)
+    {
+        key_state_enter(key, KEY_ST_RELEASE);
+        return KEY_EVENT_RELEASE;
     }
 
-    if (key->long_triggered) {
-        return;
+    if (key->ticks >= key->long_press_ms)
+    {
+        key->repeat = 0;
+        key_state_enter(key, KEY_ST_LONG_HOLD);
+        return KEY_EVENT_LONG_PRESS;
     }
 
-    if (tick - key->press_tick >= key->long_press_ms) {
-        key->long_triggered   = 1;
-        key->state            = KEY_ST_LONG_PRESS;
-        key->click_count      = 0;          /* 长按取消单击/双击 */
-        key->last_repeat_tick = tick;        /* 首次连击从长按触发时刻算起 */
-        key_event_dispatch(key, KEY_EVENT_LONG_PRESS);
-    }
+    return KEY_EVENT_NONE;
 }
 
 /**
- * @brief  检查连击间隔
+ * @brief  已松开阶段：等双击窗口到期，窗口内再次按下则继续连击
+ * @param  key 按键对象指针
+ * @return 再次按下返回 KEY_EVENT_PRESS；窗口到期按 repeat 返回
+ *         KEY_EVENT_CLICK 或 KEY_EVENT_DOUBLE_CLICK；repeat 为 0（长按松开）
+ *         时静默回到空闲，返回 KEY_EVENT_NONE
  */
-static void key_state_check_repeat(key_t *key, uint32_t tick)
+static key_event_t key_state_release(key_t *key)
 {
-    if (key->state != KEY_ST_LONG_PRESS) {
-        return;
-    }
-
-    if (key->repeat_interval_ms == 0) {
-        return;
-    }
-
-    if (tick - key->last_repeat_tick >= key->repeat_interval_ms) {
-        key->last_repeat_tick = tick;
-        key_event_dispatch(key, KEY_EVENT_REPEAT);
-    }
-}
-
-/**
- * @brief  检查双击超时
- */
-static void key_state_check_click_timeout(key_t *key, uint32_t tick)
-{
-    if (key->click_count == 0) {
-        return;
-    }
-
-    if (key->state != KEY_ST_IDLE) {
-        return;
-    }
-
-    if (tick - key->click_timeout_tick >= key->click_timeout_ms) {
-
-        if (key->click_count == 1) {
-            key_event_dispatch(key, KEY_EVENT_CLICK);
-        } else if (key->click_count >= 2) {
-            key_event_dispatch(key, KEY_EVENT_DOUBLE_CLICK);
+    if (key->pressed)
+    {
+        if (key->repeat < UINT32_MAX)
+        {
+            key->repeat++;
         }
-
-        key->click_count = 0;
+        key_state_enter(key, KEY_ST_MULTI);
+        return KEY_EVENT_PRESS;
     }
+
+    if (key->ticks < key->click_timeout_ms)
+    {
+        return KEY_EVENT_NONE;
+    }
+
+    /* 不清 repeat，窗口到期后仍可通过 key_get_repeat_count() 读到次数 */
+    key_state_enter(key, KEY_ST_IDLE);
+
+    if (key->repeat == 1U)
+    {
+        return KEY_EVENT_CLICK;
+    }
+
+    if (key->repeat >= 2U)
+    {
+        return KEY_EVENT_DOUBLE_CLICK;
+    }
+
+    return KEY_EVENT_NONE;
+}
+
+/**
+ * @brief  长按保持阶段：按 repeat_interval_ms 产出连发
+ * @param  key 按键对象指针
+ * @return 松开返回 KEY_EVENT_RELEASE；连发间隔到期返回 KEY_EVENT_REPEAT；
+ *         否则 KEY_EVENT_NONE
+ * @note   repeat_interval_ms 为 0 表示禁用连发，此时只发一次 LONG_PRESS。
+ */
+static key_event_t key_state_long_hold(key_t *key)
+{
+    if (!key->pressed)
+    {
+        key_state_enter(key, KEY_ST_RELEASE);
+        return KEY_EVENT_RELEASE;
+    }
+
+    if (key->repeat_interval_ms == 0U)
+    {
+        return KEY_EVENT_NONE;
+    }
+
+    if (key->ticks < key->repeat_interval_ms)
+    {
+        return KEY_EVENT_NONE;
+    }
+
+    /* 只清计时，保持在 LONG_HOLD 以便继续连发 */
+    key->ticks = 0;
+
+    return KEY_EVENT_REPEAT;
 }
 
 /****************************************************************************/

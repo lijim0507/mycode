@@ -5,7 +5,6 @@
 /*                              Includes                                    */
 /****************************************************************************/
 #include <stdint.h>
-#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,176 +14,174 @@ extern "C" {
 /*                              Macros                                      */
 /****************************************************************************/
 
+/* 时间参数默认值：配置表里对应列为 0 时使用下列值，可在编译选项中覆盖 */
+#ifndef KEY_DEFAULT_DEBOUNCE_MS
+#define KEY_DEFAULT_DEBOUNCE_MS         10U
+#endif
+
+#ifndef KEY_DEFAULT_LONG_PRESS_MS
+#define KEY_DEFAULT_LONG_PRESS_MS       1000U
+#endif
+
+#ifndef KEY_DEFAULT_CLICK_TIMEOUT_MS
+#define KEY_DEFAULT_CLICK_TIMEOUT_MS    300U
+#endif
+
 /****************************************************************************/
 /*                              Typedefs                                    */
 /****************************************************************************/
 
 /**
- * @brief  平台 GPIO 读取回调
- * @return 1: 按键按下, 0: 按键释放
- * @note   由 port 层实现，内部处理有效电平（高有效/低有效）的归一化，
- *         core 层统一认为 1 = 按下
+ * @brief  按键编号
+ * @note   新增按键时在此追加枚举值，并同步 core/key.c 的时间参数表和
+ *         port/<platform>_key_port.c 的引脚表；port 漏配某个编号会由
+ *         key_init() 返回错误，不会静默失效。
  */
-typedef uint8_t (*key_read_fn_t)(void);
-
-/**
- * @brief  平台 Tick 获取回调
- * @return 当前 tick 值（单位：ms）
- * @note   由 port 层实现，core 层所有时间判断均以此为基准
- */
-typedef uint32_t (*key_tick_fn_t)(void);
+typedef enum {
+    KEY_ID_POWER = 0,
+    KEY_ID_UP,
+    KEY_ID_DOWN,
+    KEY_ID_COUNT                /* 按键数量哨兵，不是按键 */
+} key_id_t;
 
 /**
  * @brief  按键事件枚举
+ * @note   同时包含过程边沿事件（PRESS/RELEASE，状态迁移时派发）与判定
+ *         结果事件（CLICK/DOUBLE_CLICK/LONG_PRESS/REPEAT）。只关心结果的
+ *         应用在回调里只处理需要的 case 即可。按下/松开等阶段也可通过
+ *         key_get_state() 查询。
  */
 typedef enum {
     KEY_EVENT_NONE          = 0,
     KEY_EVENT_PRESS,            /* 按下（消抖确认后）                     */
     KEY_EVENT_RELEASE,          /* 释放（消抖确认后）                     */
-    KEY_EVENT_CLICK,            /* 单击（释放后超时判定）                 */
-    KEY_EVENT_DOUBLE_CLICK,     /* 双击（两次单击间隔内）                 */
+    KEY_EVENT_CLICK,            /* 单击（双击窗口超时后判定）             */
+    KEY_EVENT_DOUBLE_CLICK,     /* 双击（窗口内按 >= 2 次）               */
     KEY_EVENT_LONG_PRESS,       /* 长按（按住超过 long_press_ms）         */
-    KEY_EVENT_REPEAT,           /* 连击（长按后按 repeat_interval_ms 重复）*/
+    KEY_EVENT_REPEAT,           /* 长按重复（按住期间每 repeat_interval_ms）*/
+    KEY_EVENT_COUNT             /* 事件数量哨兵，不是事件 */
 } key_event_t;
 
 /**
- * @brief  按键状态机内部状态
+ * @brief  按键状态（判定阶段，不保证与物理按键状态一致）
+ * @note   KEY_ST_RELEASE 期间按键物理上已经松开，只是在等双击窗口；
+ *         KEY_ST_MULTI 期间按键物理上是按住的（双击窗口内的第二次按下）。
+ *         因此状态不等于物理按键状态，需要物理状态请自行读引脚或结合事件判断。
  */
 typedef enum {
-    KEY_ST_IDLE        = 0,
-    KEY_ST_PRESSED     = 1,
-    KEY_ST_LONG_PRESS  = 2,
+    KEY_ST_NONE      = 0,           /* 未就绪：上电后还没读到过“松开” */
+    KEY_ST_IDLE,                    /* 空闲：等待第一次按下             */
+    KEY_ST_PRESS,                   /* 按住中，未到长按阈值             */
+    KEY_ST_RELEASE,                 /* 已松开，等双击窗口               */
+    KEY_ST_MULTI,                   /* 双击窗口内第二次按下             */
+    KEY_ST_LONG_HOLD,               /* 长按按住中                       */
 } key_state_t;
-
-struct key;
-typedef struct key key_t;
 
 /**
  * @brief  按键事件回调
- * @param  key       触发事件的按键对象指针
+ * @param  id        触发事件的按键编号
  * @param  event     事件类型
  * @param  user_data 注册时传入的用户数据
+ * @note   回调在 key_scan() 上下文执行，不得阻塞。
  */
-typedef void (*key_callback_t)(key_t *key, key_event_t event, void *user_data);
-
-/**
- * @brief  按键初始化配置
- * @note   read 与 get_tick 由 port 层提供；时间参数为 0 时使用默认值。
- */
-typedef struct
-{
-    key_read_fn_t read;              /* GPIO 读取函数（port 实现）       */
-    key_tick_fn_t get_tick;          /* Tick 获取函数（port 实现）       */
-    uint32_t      debounce_ms;       /* 消抖时间（ms），0 = 默认 10      */
-    uint32_t      long_press_ms;     /* 长按阈值（ms），0 = 默认 1000    */
-    uint32_t      click_timeout_ms;  /* 双击超时（ms），0 = 默认 300     */
-    uint32_t      repeat_interval_ms;/* 连击间隔（ms），0 = 禁用          */
-} key_config_t;
-
-/**
- * @brief  按键对象
- * @note   每个物理按键对应一个 key_t 实例，内存由调用方分配。
- *         使用前必须调用 key_init() 初始化配置。
- */
-struct key {
-    /********************************************************************/
-    /*                     平台抽象层（由 port 填充）                     */
-    /********************************************************************/
-    key_read_fn_t  read;            /* GPIO 读取函数（port 实现）       */
-    key_tick_fn_t  get_tick;        /* Tick 获取函数（port 实现）       */
-
-    /********************************************************************/
-    /*                     回调                                          */
-    /********************************************************************/
-    key_callback_t callback;        /* 事件回调（用户注册）             */
-    void          *user_data;       /* 回调用户数据                      */
-
-    /********************************************************************/
-    /*                     配置参数                                      */
-    /********************************************************************/
-    uint32_t debounce_ms;           /* 消抖时间（ms），默认 10           */
-    uint32_t long_press_ms;         /* 长按阈值（ms），默认 1000         */
-    uint32_t click_timeout_ms;      /* 双击超时（ms），默认 300          */
-    uint32_t repeat_interval_ms;    /* 连击间隔（ms），0 = 禁用，默认 0  */
-
-    /********************************************************************/
-    /*                     原始 / 稳定电平                                */
-    /********************************************************************/
-    uint8_t  raw_level;             /* 当前原始读数（未消抖）           */
-    uint8_t  stable_level;          /* 消抖后的稳定电平                  */
-    uint8_t  last_stable_level;     /* 前一稳定电平（用于边沿检测）     */
-
-    /********************************************************************/
-    /*                     消抖内部状态                                  */
-    /********************************************************************/
-    uint8_t  debounce_active;       /* 消抖进行中标志                    */
-    uint32_t debounce_tick;         /* 消抖起始 tick                      */
-
-    /********************************************************************/
-    /*                     状态机内部状态                                */
-    /********************************************************************/
-    uint8_t  state;                 /* 当前状态（key_state_t）           */
-    uint8_t  long_triggered;        /* 长按已触发标志（只触发一次）     */
-    uint32_t press_tick;            /* 按下时刻 tick（用于长按计时）    */
-
-    /********************************************************************/
-    /*                     单击 / 双击追踪                               */
-    /********************************************************************/
-    uint8_t  click_count;           /* 累积单击次数                      */
-    uint32_t click_timeout_tick;    /* 双击超时参考时刻                  */
-
-    /********************************************************************/
-    /*                     连击追踪                                      */
-    /********************************************************************/
-    uint32_t last_repeat_tick;      /* 上次连击事件时刻                  */
-};
-
-/**
- * @brief  多按键管理器
- * @note   管理一组 key_t 实例，通过 key_manager_scan() 批量扫描
- */
-typedef struct {
-    key_t    *keys;                 /* 按键数组指针                       */
-    uint32_t  num;                  /* 按键数量                          */
-} key_manager_t;
+typedef void (*key_callback_t)(key_id_t id, key_event_t event, void *user_data);
 
 /****************************************************************************/
 /*                      Exported Functions                                  */
 /****************************************************************************/
 
 /**
- * @brief  初始化按键对象
- * @param  key    按键对象指针
- * @param  config 初始化配置，read/get_tick 必填
- * @return 0: 成功, -1: 参数错误
- * @note   清零内部状态与回调；时间参数为 0 时使用默认值。
+ * @brief  初始化按键模块
+ * @return 0: 成功（已初始化时直接返回 0）, -1: port 驱动不可用或某个按键未配置
+ * @note   内部获取 port 驱动、配置全部按键引脚，并按 core/key.c 的配置表
+ *         解析时间参数；调用前无需也无法传入任何硬件参数。
  */
-int key_init(key_t *key, const key_config_t *config);
+int key_init(void);
 
 /**
- * @brief  注册按键事件回调
- * @param  key       按键对象指针
+ * @brief  注册全局事件回调（所有按键、所有事件）
  * @param  cb        回调函数指针，传 NULL 取消回调
  * @param  user_data 回调时透传的用户数据
- * @return 0: 成功, -1: key 为 NULL
+ * @note   可在 key_init() 之前或之后调用，随时替换。与 key_attach() 注册的
+ *         单事件回调互不影响：两者都注册时，先调 key_attach() 注册的回调，
+ *         再调本接口注册的全局回调。
  */
-int key_register_callback(key_t *key, key_callback_t cb, void *user_data);
+void key_register_callback(key_callback_t cb, void *user_data);
 
 /**
- * @brief  按键扫描（非阻塞）
- * @param  key  按键对象指针
- * @note   每个按键约 1ms 调用一次。内部流程：
- *         read() → 消抖 → 状态机 → 事件回调
- *         不含任何 delay / busy-wait，可放入定时器中断或 RTOS 任务中调用。
+ * @brief  为单个按键的单个事件注册回调
+ * @param  id        按键编号
+ * @param  event     事件类型，KEY_EVENT_NONE 与 KEY_EVENT_COUNT 无效
+ * @param  cb        回调函数指针，传 NULL 等价于 key_detach()
+ * @param  user_data 回调时透传的用户数据，按事件独立保存
+ * @note   每个 (按键, 事件) 只有一个槽位，重复注册覆盖旧的；编号或事件越界
+ *         时静默忽略。回调表不受 key_init() 与 key_reset() 影响，可在初始化
+ *         前注册。回调在 key_scan() 上下文执行，不得阻塞。
  */
-void key_scan(key_t *key);
+void key_attach(key_id_t id, key_event_t event, key_callback_t cb, void *user_data);
 
 /**
- * @brief  批量按键扫描（非阻塞）
- * @param  mgr 按键管理器指针
- * @note   等价于对 mgr->keys 中每个按键分别调用 key_scan()
+ * @brief  注销单个按键的单个事件回调
+ * @param  id    按键编号
+ * @param  event 事件类型
+ * @note   编号或事件越界时静默忽略。
  */
-void key_manager_scan(key_manager_t *mgr);
+void key_detach(key_id_t id, key_event_t event);
+
+/**
+ * @brief  查询本轮已确认的按压次数
+ * @param  id 按键编号
+ * @return 1: 单击, 2: 双击, >= 3: 连击；尚未确认、未初始化或越界时为 0
+ * @note   在 KEY_EVENT_CLICK / KEY_EVENT_DOUBLE_CLICK 产生后仍可读，用于
+ *         区分三击及以上；下一次按下或 key_reset() 才清零。进入长按后
+ *         清零（长按不计入连击）。计数不设上限。
+ */
+uint32_t key_get_repeat_count(key_id_t id);
+
+/**
+ * @brief  查询按键是否处于按下状态
+ * @param  id 按键编号
+ * @return 1: 按下, 0: 释放；未初始化、上电未就绪或编号越界时返回 0
+ * @note   读的是消抖后的按下状态，抖动期间保持上一次确认值，与物理按键
+ *         状态可能存在 debounce_ms 的延迟。
+ */
+uint8_t key_is_pressed(key_id_t id);
+
+/**
+ * @brief  复位单个按键的判定进度
+ * @param  id 按键编号
+ * @note   清空状态机、计时与连击计数，但保留消抖后的按下状态、ready 标志与
+ *         已注册的回调；阶段会与当前按下状态对齐，因此不会因复位补发一条
+ *         PRESS/RELEASE。常用于页面切换或输入框激活时丢弃未完成的判定。
+ */
+void key_reset(key_id_t id);
+
+/**
+ * @brief  扫描全部按键（非阻塞）
+ * @note   建议每 1ms 调用一次。未初始化时直接返回。内部对每个按键执行
+ *         read() → 消抖 → 状态机 → 事件回调，不含任何 delay / busy-wait。
+ *         每个按键每轮最多产生一条事件。
+ */
+void key_scan(void);
+
+/**
+ * @brief  查询按键当前状态
+ * @param  id 按键编号
+ * @return 当前判定阶段；未初始化、编号越界或上电未就绪时返回 KEY_ST_NONE
+ * @note   返回的是判定阶段而非物理按键状态，KEY_ST_RELEASE / KEY_ST_MULTI
+ *         期间两者不一致，详见 key_state_t 说明。
+ */
+key_state_t key_get_state(key_id_t id);
+
+/**
+ * @brief  查询按键最近一次派发的事件
+ * @param  id 按键编号
+ * @return 最近一次派发的事件；未初始化、编号越界或从未产生事件时返回
+ *         KEY_EVENT_NONE
+ * @note   只读不清：同一事件会被重复读到，直到产生新事件为止，因此
+ *         不存在“谁先读谁清”的竞争。与事件回调可同时使用，互不影响。
+ */
+key_event_t key_get_event(key_id_t id);
 
 #ifdef __cplusplus
 }

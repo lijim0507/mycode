@@ -1,7 +1,7 @@
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
-#include "key.h"
+#include "key_internal.h"
 
 /****************************************************************************/
 /*                              Macros                                      */
@@ -12,20 +12,51 @@
 /****************************************************************************/
 
 /****************************************************************************/
+/*                          Static Variables                                */
+/****************************************************************************/
+
+static key_callback_t g_key_callback;   /* 事件回调（全局唯一）             */
+static void          *g_key_user_data;  /* 回调用户数据                     */
+
+/****************************************************************************/
 /*                          Exported Functions                              */
 /****************************************************************************/
+
+/**
+ * @brief  设置事件回调
+ * @param  cb        回调函数指针，可为 NULL（取消回调）
+ * @param  user_data 回调时透传的用户数据
+ */
+void key_event_set_callback(key_callback_t cb, void *user_data)
+{
+    g_key_callback  = cb;
+    g_key_user_data = user_data;
+}
 
 /**
  * @brief  事件分发
  * @param  key   按键对象指针
  * @param  event 事件类型
- * @note   若 callback 已注册且 event != KEY_EVENT_NONE，则调用之
+ * @note   先把事件记录到 key->event（供 key_get_event() 查询，只读不清），
+ *         再依次调用该键对应事件的回调、全局回调；两者可以同时存在。
  */
 void key_event_dispatch(key_t *key, key_event_t event)
 {
-    if (key && key->callback && event != KEY_EVENT_NONE)
+    if (!key || event == KEY_EVENT_NONE)
     {
-        key->callback(key, event, key->user_data);
+        return;
+    }
+
+    key->event = event;
+
+    if ((uint32_t)event < (uint32_t)KEY_EVENT_COUNT && key->cb[event])
+    {
+        key->cb[event](key->id, event, key->cb_user_data[event]);
+    }
+
+    if (g_key_callback)
+    {
+        g_key_callback(key->id, event, g_key_user_data);
     }
 }
 
