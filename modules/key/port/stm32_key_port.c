@@ -26,10 +26,10 @@
  */
 typedef struct
 {
-    key_id_t       id;             /* 按键编号                           */
-    GPIO_TypeDef  *port;           /* GPIO 端口，如 GPIOE                */
-    uint16_t       pin;            /* 引脚掩码，如 GPIO_PIN_3            */
-    uint8_t        active_level;   /* 有效电平：0 = 低有效，1 = 高有效   */
+    key_id_t        id;             /* 按键编号                           */
+    GPIO_TypeDef   *port;           /* GPIO 端口，如 GPIOE                */
+    uint16_t        pin;            /* 引脚掩码，如 GPIO_PIN_3            */
+    key_port_pull_t pull;           /* 内部上下拉                         */
 } key_pin_t;
 
 /****************************************************************************/
@@ -38,13 +38,13 @@ typedef struct
 
 /*
  * 每个 KEY_ID_* 都必须在此出现一次，顺序无关；漏配会让 key_init() 返回 -1。
- * 内部上下拉由 active_level 推导：低有效启用上拉，高有效启用下拉。
+ * 有效电平（按下时是高还是低）由 app 的 key_cfg_t 表提供，这里只配引脚与上下拉。
  */
 static const key_pin_t g_key_pins[] =
 {
-    { KEY_ID_POWER, GPIOE, GPIO_PIN_3, 0 },
-    { KEY_ID_UP,    GPIOE, GPIO_PIN_4, 0 },
-    { KEY_ID_DOWN,  GPIOE, GPIO_PIN_5, 0 },
+    { KEY_ID_POWER, GPIOE, GPIO_PIN_3, KEY_PORT_PULL_UP },
+    { KEY_ID_UP,    GPIOE, GPIO_PIN_4, KEY_PORT_PULL_UP },
+    { KEY_ID_DOWN,  GPIOE, GPIO_PIN_5, KEY_PORT_PULL_UP },
 };
 
 /****************************************************************************/
@@ -103,7 +103,7 @@ static const key_pin_t *key_pin_find(key_id_t id)
 /**
  * @brief  配置全部按键引脚
  * @return 0: 成功, -1: 存在未配置的按键
- * @note   HAL 版本：逐个查表并调用 HAL_GPIO_Init()，上下拉由有效电平推导。
+ * @note   HAL 版本：逐个查表并调用 HAL_GPIO_Init()，上下拉由引脚表的 pull 字段决定。
  */
 static int stm32_key_init(void)
 {
@@ -123,7 +123,8 @@ static int stm32_key_init(void)
 
         io_conf.Pin  = entry->pin;
         io_conf.Mode = GPIO_MODE_INPUT;
-        io_conf.Pull = entry->active_level ? GPIO_PULLDOWN : GPIO_PULLUP;
+        io_conf.Pull = (entry->pull == KEY_PORT_PULL_UP) ? GPIO_PULLUP :
+                       (entry->pull == KEY_PORT_PULL_DOWN) ? GPIO_PULLDOWN : GPIO_NOPULL;
         HAL_GPIO_Init(entry->port, &io_conf);
         */
         (void)entry;
@@ -133,9 +134,9 @@ static int stm32_key_init(void)
 }
 
 /**
- * @brief  读取按键电平并归一化
+ * @brief  读取按键原始电平
  * @param  id 按键编号
- * @return 1: 按下, 0: 释放（未配置或读取失败按释放处理）
+ * @return 1: 高电平, 0: 低电平（未配置按 0 处理）
  */
 static uint8_t stm32_key_read(key_id_t id)
 {
@@ -147,7 +148,7 @@ static uint8_t stm32_key_read(key_id_t id)
     }
 
     /*
-    return (HAL_GPIO_ReadPin(entry->port, entry->pin) == entry->active_level) ? 1 : 0;
+    return (uint8_t)HAL_GPIO_ReadPin(entry->port, entry->pin);
     */
     (void)entry;
     return 0;

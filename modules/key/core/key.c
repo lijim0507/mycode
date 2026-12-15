@@ -1,6 +1,8 @@
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
+#include <stddef.h>
+
 #include "key_internal.h"
 
 /****************************************************************************/
@@ -15,25 +17,8 @@
 /*                      Prototypes Of Local Functions                       */
 /****************************************************************************/
 
-static void key_filter_process(key_t *key, uint32_t delta);
-
-/****************************************************************************/
-/*                         配置表（按键逻辑参数）                            */
-/****************************************************************************/
-
-/*
- * 每行一个按键，下标即 key_id_t，顺序无关：
- *   漏写某行 -> 该按键全部取默认值；
- *   写重复下标 -> 编译期报错；
- *   时间参数填 0 -> 取 key.h 中的 KEY_DEFAULT_*。
- * 本表只放与硬件无关的参数，引脚与极性配置见 port/<platform>_key_port.c。
- */
-static const key_cfg_t g_key_cfg[KEY_ID_COUNT] =
-{
-    [KEY_ID_POWER] = { .long_press_ms = 3000 },
-    [KEY_ID_UP]    = { .repeat_interval_ms = 150 },
-    [KEY_ID_DOWN]  = { .repeat_interval_ms = 150 },
-};
+static const key_cfg_t *key_cfg_find(const key_cfg_t *table, uint32_t count, key_id_t id);
+static void             key_filter_process(key_t *key, uint32_t delta);
 
 /****************************************************************************/
 /*                      运行时状态（core 层统一管理）                        */
@@ -50,11 +35,15 @@ static uint32_t                 g_last_tick;        /* 上一轮扫描的毫秒�
 
 /**
  * @brief  初始化按键模块
- * @return 0: 成功（已初始化时直接返回 0）, -1: port 驱动不可用或某个按键未配置
- * @note   内部获取 port 驱动、配置全部按键引脚，再把配置表里的 0 值解析成
- *         默认值后拷入运行时对象；任何一步失败都不置初始化标志。
+ * @param  table 按键配置表，每个 KEY_ID_* 都要有一项
+ * @param  count 表项数量
+ * @return 0: 成功（已初始化时直接返回 0）, -1: 配置表无效、port 驱动不可用、
+ *         某个按键未配置或引脚配置失败
+ * @note   先确认每个 KEY_ID_* 在配置表里都有表项，再调用 port 初始化引脚，
+ *         最后把有效电平与回调拷入运行时对象；任何一步失败都不置初始化标志，
+ *         可修正后重试。
  */
-int key_init(void)
+int key_init(const key_cfg_t *table, uint32_t count)
 {
     uint32_t i;
 
@@ -63,10 +52,24 @@ int key_init(void)
         return 0;
     }
 
+    if (!table || count == 0U)
+    {
+        return -1;
+    }
+
     g_key_driver = key_port_get_driver();
     if (!g_key_driver || !g_key_driver->init || !g_key_driver->read || !g_key_driver->get_tick)
     {
         return -1;
+    }
+
+    /* 先校验配置表，避免配置不全却已经把引脚配好 */
+    for (i = 0; i < (uint32_t)KEY_ID_COUNT; i++)
+    {
+        if (!key_cfg_find(table, count, (key_id_t)i))
+        {
+            return -1;
+        }
     }
 
     /* port 层按 KEY_ID_* 逐个校验自己的引脚表，漏配时返回 -1 */
@@ -77,43 +80,28 @@ int key_init(void)
 
     for (i = 0; i < (uint32_t)KEY_ID_COUNT; i++)
     {
-        key_t *key = &g_keys[i];
+        const key_cfg_t *cfg = key_cfg_find(table, count, (key_id_t)i);
+        key_t           *key = &g_keys[i];
 
         key->id                 = (key_id_t)i;
-        key->debounce_ms        = g_key_cfg[i].debounce_ms
-                                  ? g_key_cfg[i].debounce_ms
-                                  : KEY_DEFAULT_DEBOUNCE_MS;
-        key->long_press_ms      = g_key_cfg[i].long_press_ms
-                                  ? g_key_cfg[i].long_press_ms
-                                  : KEY_DEFAULT_LONG_PRESS_MS;
-        key->click_timeout_ms   = g_key_cfg[i].click_timeout_ms
-                                  ? g_key_cfg[i].click_timeout_ms
-                                  : KEY_DEFAULT_CLICK_TIMEOUT_MS;
-        key->repeat_interval_ms = g_key_cfg[i].repeat_interval_ms;
-
-        key->ready               = 0;
-        key->pressed             = 0;
-        key->debounce_elapsed_ms = 0;
+        key->active_level       = cfg->active_level ? 1U : 0U;
 
         key->state          = KEY_ST_NONE;
         key->ticks          = 0;
         key->repeat         = 0;
         key->event          = KEY_EVENT_NONE;
+
+        key->ready               = 0;
+        key->pressed             = 0;
+        key->debounce_elapsed_ms = 0;
+
+        key->cb        = cfg->cb;
+        key->user_data = cfg->user_data;
     }
 
     g_last_tick   = g_key_driver->get_tick();
     g_initialized = 1;
     return 0;
-}
-
-/**
- * @brief  注册按键事件回调
- * @param  cb        回调函数指针，传 NULL 取消回调
- * @param  user_data 回调时透传的用户数据
- */
-void key_register_callback(key_callback_t cb, void *user_data)
-{
-    key_event_set_callback(cb, user_data);
 }
 
 /**
@@ -195,40 +183,6 @@ key_event_t key_get_event(key_id_t id)
 }
 
 /**
- * @brief  为单个按键的单个事件注册回调
- * @param  id        按键编号
- * @param  event     事件类型
- * @param  cb        回调函数指针，传 NULL 等价于注销
- * @param  user_data 回调时透传的用户数据，按事件独立保存
- * @note   编号或事件越界时静默忽略；不要求先调用 key_init()。
- */
-void key_attach(key_id_t id, key_event_t event, key_callback_t cb, void *user_data)
-{
-    if ((uint32_t)id >= (uint32_t)KEY_ID_COUNT)
-    {
-        return;
-    }
-
-    if ((uint32_t)event == (uint32_t)KEY_EVENT_NONE || (uint32_t)event >= (uint32_t)KEY_EVENT_COUNT)
-    {
-        return;
-    }
-
-    g_keys[id].cb[event]           = cb;
-    g_keys[id].cb_user_data[event] = user_data;
-}
-
-/**
- * @brief  注销单个按键的单个事件回调
- * @param  id    按键编号
- * @param  event 事件类型
- */
-void key_detach(key_id_t id, key_event_t event)
-{
-    key_attach(id, event, NULL, NULL);
-}
-
-/**
  * @brief  查询本轮已确认的按压次数
  * @param  id 按键编号
  * @return 1: 单击, 2: 双击, >= 3: 连击；尚未确认、未初始化或越界时为 0
@@ -266,7 +220,7 @@ uint8_t key_is_pressed(key_id_t id)
 /**
  * @brief  复位单个按键的判定进度
  * @param  id 按键编号
- * @note   保留消抖后的按下状态、ready 标志与回调表，只清状态机与计时；阶段按
+ * @note   保留消抖后的按下状态、ready 标志与回调，只清状态机与计时；阶段按
  *         当前按下状态对齐，因此不会补发 PRESS/RELEASE。
  */
 void key_reset(key_id_t id)
@@ -305,19 +259,41 @@ void key_reset(key_id_t id)
 /****************************************************************************/
 
 /**
+ * @brief  按按键编号查找配置表项
+ * @param  table 配置表
+ * @param  count 表项数量
+ * @param  id    按键编号
+ * @return 命中返回表项指针，未配置返回 NULL
+ */
+static const key_cfg_t *key_cfg_find(const key_cfg_t *table, uint32_t count, key_id_t id)
+{
+    uint32_t i;
+
+    for (i = 0; i < count; i++)
+    {
+        if (table[i].id == id)
+        {
+            return &table[i];
+        }
+    }
+
+    return NULL;
+}
+
+/**
  * @brief  消抖处理，把采样确认成按下/未按下
  * @param  key   按键对象指针
  * @param  delta 本次扫描与上次扫描的间隔（ms）
- * @note   采用“稳定时间消抖”算法：
- *         采样与 pressed 不一致时用 delta 累加不一致时长；
- *         若持续 >= debounce_ms，则确认跳变并更新 pressed；
- *         若中途恢复一致，则把累加值清零。
+ * @note   先用 active_level 把 port 返回的原始电平归一化成按下/未按下，再做
+ *         稳定时间消抖：与 pressed 不一致时用 delta 累加不一致时长，持续
+ *         >= KEY_DEBOUNCE_MS 才确认跳变；中途恢复一致则把累加值清零。
  *         上电保护：先读到一次“松开”（ready）才开始认可跳变，避免上电或
  *         复位时按键仍被按住被误判为一次按下。无 delay，无 busy-wait。
  */
 static void key_filter_process(key_t *key, uint32_t delta)
 {
-    uint8_t sample = g_key_driver->read(key->id);   /* 1 = 按下，port 已归一化 */
+    uint8_t raw    = g_key_driver->read(key->id);
+    uint8_t sample = (raw == key->active_level) ? 1U : 0U;
 
     /* 上电保护阶段：只等待一次“松开”，期间不产生任何跳变 */
     if (!key->ready)
@@ -344,7 +320,7 @@ static void key_filter_process(key_t *key, uint32_t delta)
             key->debounce_elapsed_ms += delta;
         }
 
-        if (key->debounce_elapsed_ms >= key->debounce_ms)
+        if (key->debounce_elapsed_ms >= KEY_DEBOUNCE_MS)
         {
             key->pressed             = sample;
             key->debounce_elapsed_ms = 0;

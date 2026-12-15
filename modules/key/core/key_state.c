@@ -122,7 +122,7 @@ static key_event_t key_state_press(key_t *key)
         return KEY_EVENT_RELEASE;
     }
 
-    if (key->ticks >= key->long_press_ms)
+    if (key->ticks >= KEY_LONG_PRESS_MS)
     {
         key->repeat = 0;
         key_state_enter(key, KEY_ST_LONG_HOLD);
@@ -151,7 +151,7 @@ static key_event_t key_state_release(key_t *key)
         return KEY_EVENT_PRESS;
     }
 
-    if (key->ticks < key->click_timeout_ms)
+    if (key->ticks < KEY_CLICK_TIMEOUT_MS)
     {
         return KEY_EVENT_NONE;
     }
@@ -173,11 +173,11 @@ static key_event_t key_state_release(key_t *key)
 }
 
 /**
- * @brief  长按保持阶段：按 repeat_interval_ms 产出连发
+ * @brief  长按保持阶段：按 KEY_REPEAT_INTERVAL_MS 产出连发
  * @param  key 按键对象指针
  * @return 松开返回 KEY_EVENT_RELEASE；连发间隔到期返回 KEY_EVENT_REPEAT；
  *         否则 KEY_EVENT_NONE
- * @note   repeat_interval_ms 为 0 表示禁用连发，此时只发一次 LONG_PRESS。
+ * @note   KEY_REPEAT_INTERVAL_MS 为 0 表示禁用连发，此时只发一次 LONG_PRESS。
  */
 static key_event_t key_state_long_hold(key_t *key)
 {
@@ -187,12 +187,12 @@ static key_event_t key_state_long_hold(key_t *key)
         return KEY_EVENT_RELEASE;
     }
 
-    if (key->repeat_interval_ms == 0U)
+    if (KEY_REPEAT_INTERVAL_MS == 0U)
     {
         return KEY_EVENT_NONE;
     }
 
-    if (key->ticks < key->repeat_interval_ms)
+    if (key->ticks < KEY_REPEAT_INTERVAL_MS)
     {
         return KEY_EVENT_NONE;
     }

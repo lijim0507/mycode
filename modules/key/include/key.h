@@ -14,17 +14,22 @@ extern "C" {
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* 时间参数默认值：配置表里对应列为 0 时使用下列值，可在编译选项中覆盖 */
-#ifndef KEY_DEFAULT_DEBOUNCE_MS
-#define KEY_DEFAULT_DEBOUNCE_MS         10U
+/* 整机统一的时间参数：所有按键共用，可在编译选项中覆盖。KEY_REPEAT_INTERVAL_MS
+ * 为 0 表示禁用连发，KEY_DEBOUNCE_MS 为 0 表示不做消抖。 */
+#ifndef KEY_DEBOUNCE_MS
+#define KEY_DEBOUNCE_MS             10U
 #endif
 
-#ifndef KEY_DEFAULT_LONG_PRESS_MS
-#define KEY_DEFAULT_LONG_PRESS_MS       1000U
+#ifndef KEY_CLICK_TIMEOUT_MS
+#define KEY_CLICK_TIMEOUT_MS        300U
 #endif
 
-#ifndef KEY_DEFAULT_CLICK_TIMEOUT_MS
-#define KEY_DEFAULT_CLICK_TIMEOUT_MS    300U
+#ifndef KEY_LONG_PRESS_MS
+#define KEY_LONG_PRESS_MS           1000U
+#endif
+
+#ifndef KEY_REPEAT_INTERVAL_MS
+#define KEY_REPEAT_INTERVAL_MS      150U
 #endif
 
 /****************************************************************************/
@@ -33,8 +38,8 @@ extern "C" {
 
 /**
  * @brief  按键编号
- * @note   新增按键时在此追加枚举值，并同步 core/key.c 的时间参数表和
- *         port/<platform>_key_port.c 的引脚表；port 漏配某个编号会由
+ * @note   新增按键时在此追加枚举值，并由 app 的 key_cfg_t 表提供有效电平、
+ *         回调，port/<platform>_key_port.c 提供引脚；port 漏配某个编号会由
  *         key_init() 返回错误，不会静默失效。
  */
 typedef enum {
@@ -47,9 +52,8 @@ typedef enum {
 /**
  * @brief  按键事件枚举
  * @note   同时包含过程边沿事件（PRESS/RELEASE，状态迁移时派发）与判定
- *         结果事件（CLICK/DOUBLE_CLICK/LONG_PRESS/REPEAT）。只关心结果的
- *         应用在回调里只处理需要的 case 即可。按下/松开等阶段也可通过
- *         key_get_state() 查询。
+ *         结果事件（CLICK/DOUBLE_CLICK/LONG_PRESS/REPEAT）。按下/松开等阶段
+ *         也可通过 key_get_state() 查询。
  */
 typedef enum {
     KEY_EVENT_NONE          = 0,
@@ -57,8 +61,8 @@ typedef enum {
     KEY_EVENT_RELEASE,          /* 释放（消抖确认后）                     */
     KEY_EVENT_CLICK,            /* 单击（双击窗口超时后判定）             */
     KEY_EVENT_DOUBLE_CLICK,     /* 双击（窗口内按 >= 2 次）               */
-    KEY_EVENT_LONG_PRESS,       /* 长按（按住超过 long_press_ms）         */
-    KEY_EVENT_REPEAT,           /* 长按重复（按住期间每 repeat_interval_ms）*/
+    KEY_EVENT_LONG_PRESS,       /* 长按（按住超过 KEY_LONG_PRESS_MS）     */
+    KEY_EVENT_REPEAT,           /* 长按重复（按住期间每 KEY_REPEAT_INTERVAL_MS）*/
     KEY_EVENT_COUNT             /* 事件数量哨兵，不是事件 */
 } key_event_t;
 
@@ -78,13 +82,26 @@ typedef enum {
 } key_state_t;
 
 /**
- * @brief  按键事件回调
+ * @brief  按键事件回调（每个按键一个，事件经参数传入）
  * @param  id        触发事件的按键编号
  * @param  event     事件类型
- * @param  user_data 注册时传入的用户数据
- * @note   回调在 key_scan() 上下文执行，不得阻塞。
+ * @param  user_data 配置表项里的回调上下文
+ * @note   回调在 key_scan() 上下文执行，不得阻塞；按 event 在函数内部分支即可。
  */
 typedef void (*key_callback_t)(key_id_t id, key_event_t event, void *user_data);
+
+/**
+ * @brief  按键配置表项（由 app 填写）
+ * @note   只在 key_init() 调用期间需要有效；模块在其中拷贝有效电平与回调，
+ *         之后不再引用表。每个 KEY_ID_* 都要有一项，否则 key_init() 返回 -1。
+ */
+typedef struct
+{
+    key_id_t       id;                  /* 按键编号                           */
+    uint8_t        active_level;        /* 按下时的电平：0 = 低有效, 1 = 高有效 */
+    key_callback_t cb;                  /* 事件回调，可为 NULL                */
+    void          *user_data;           /* 回调上下文                         */
+} key_cfg_t;
 
 /****************************************************************************/
 /*                      Exported Functions                                  */
@@ -92,41 +109,14 @@ typedef void (*key_callback_t)(key_id_t id, key_event_t event, void *user_data);
 
 /**
  * @brief  初始化按键模块
- * @return 0: 成功（已初始化时直接返回 0）, -1: port 驱动不可用或某个按键未配置
- * @note   内部获取 port 驱动、配置全部按键引脚，并按 core/key.c 的配置表
- *         解析时间参数；调用前无需也无法传入任何硬件参数。
+ * @param  table 按键配置表，每个 KEY_ID_* 都要有一项
+ * @param  count 表项数量
+ * @return 0: 成功（已初始化时直接返回 0）, -1: 配置表无效、port 驱动不可用、
+ *         某个按键未配置或引脚配置失败
+ * @note   内部获取 port 驱动、配置全部按键引脚，并按 key_id_t 从 table 取有效
+ *         电平与回调；时间参数使用 KEY_* 宏。调用前无需也无法传入任何硬件参数。
  */
-int key_init(void);
-
-/**
- * @brief  注册全局事件回调（所有按键、所有事件）
- * @param  cb        回调函数指针，传 NULL 取消回调
- * @param  user_data 回调时透传的用户数据
- * @note   可在 key_init() 之前或之后调用，随时替换。与 key_attach() 注册的
- *         单事件回调互不影响：两者都注册时，先调 key_attach() 注册的回调，
- *         再调本接口注册的全局回调。
- */
-void key_register_callback(key_callback_t cb, void *user_data);
-
-/**
- * @brief  为单个按键的单个事件注册回调
- * @param  id        按键编号
- * @param  event     事件类型，KEY_EVENT_NONE 与 KEY_EVENT_COUNT 无效
- * @param  cb        回调函数指针，传 NULL 等价于 key_detach()
- * @param  user_data 回调时透传的用户数据，按事件独立保存
- * @note   每个 (按键, 事件) 只有一个槽位，重复注册覆盖旧的；编号或事件越界
- *         时静默忽略。回调表不受 key_init() 与 key_reset() 影响，可在初始化
- *         前注册。回调在 key_scan() 上下文执行，不得阻塞。
- */
-void key_attach(key_id_t id, key_event_t event, key_callback_t cb, void *user_data);
-
-/**
- * @brief  注销单个按键的单个事件回调
- * @param  id    按键编号
- * @param  event 事件类型
- * @note   编号或事件越界时静默忽略。
- */
-void key_detach(key_id_t id, key_event_t event);
+int key_init(const key_cfg_t *table, uint32_t count);
 
 /**
  * @brief  查询本轮已确认的按压次数
@@ -143,7 +133,7 @@ uint32_t key_get_repeat_count(key_id_t id);
  * @param  id 按键编号
  * @return 1: 按下, 0: 释放；未初始化、上电未就绪或编号越界时返回 0
  * @note   读的是消抖后的按下状态，抖动期间保持上一次确认值，与物理按键
- *         状态可能存在 debounce_ms 的延迟。
+ *         状态可能存在 KEY_DEBOUNCE_MS 的延迟。
  */
 uint8_t key_is_pressed(key_id_t id);
 
