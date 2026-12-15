@@ -10,6 +10,7 @@ set(DEMO_MODULES
     fault_log
     canif
     can_diag
+    key
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
@@ -38,13 +39,14 @@ set(DEMO_WEB_OTA_SRCS
     "${DEMO_WEB_OTA_DIR}/web_ota_flash.c"
 )
 
-# demo 包装层按功能分目录：canif/、fct/、inmp441/；ble/ 与 web_ota/ 各自成层（见上）。
+# demo 包装层按功能分目录：canif/、fct/、inmp441/、key/；ble/ 与 web_ota/ 各自成层（见上）。
 idf_component_register(
     SRCS
         "main.c"
         "canif/canif_demo.c"
         "fct/fct_demo.c"
         "inmp441/inmp441_demo.c"
+        "key/key_demo.c"
         ${DEMO_SRCS}
         ${DEMO_BLE_SRCS}
         ${DEMO_WEB_OTA_SRCS}
@@ -54,6 +56,7 @@ idf_component_register(
         "canif"
         "fct"
         "inmp441"
+        "key"
     PRIV_REQUIRES
         driver
         esp_driver_twai

@@ -11,6 +11,7 @@
 #include "fct_demo.h"
 #include "heartbeat.h"
 #include "inmp441_demo.h"
+#include "key_demo.h"
 #include "web_ota.h"
 
 /****************************************************************************/
@@ -46,6 +47,11 @@ void app_main(void)
     if (canif_demo_start() != 0)
     {
         ESP_LOGE(APP_TAG, "canif_demo_start failed");
+    }
+
+    if (key_demo_start() != 0)
+    {
+        ESP_LOGE(APP_TAG, "key_demo_start failed");
     }
 
     if (inmp441_demo_start() != 0)

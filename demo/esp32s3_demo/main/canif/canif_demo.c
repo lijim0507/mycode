@@ -86,56 +86,16 @@ static const uds_config_t g_uds_config =
 /* 0x100：广播；0x200：命令；0x7E0：UDS 诊断请求 */
 static const canif_rx_pdu_t g_rx_pdus[] =
 {
-    {
-        .can_id    = CANIF_DEMO_RX_BROADCAST_ID,
-        .can_mask  = 0x7FFU,
-        .id_type   = CANIF_PORT_ID_STANDARD,
-        .dlc       = 0,
-        .always_on = 1,
-        .handler   = canif_demo_rx_broadcast,
-        .user_data = NULL,
-    },
-    {
-        .can_id    = CANIF_DEMO_RX_COMMAND_ID,
-        .can_mask  = 0x7FFU,
-        .id_type   = CANIF_PORT_ID_STANDARD,
-        .dlc       = 0,
-        .always_on = 1,
-        .handler   = canif_demo_rx_command,
-        .user_data = NULL,
-    },
-    {
-        .can_id    = CANIF_DEMO_RX_UDS_ID,
-        .can_mask  = 0x7FFU,
-        .id_type   = CANIF_PORT_ID_STANDARD,
-        .dlc       = 0,
-        .always_on = 1,
-        .handler   = canif_demo_rx_uds,
-        .user_data = NULL,
-    },
+    { .can_id = CANIF_DEMO_RX_BROADCAST_ID, .can_mask = 0x7FFU, .id_type = CANIF_PORT_ID_STANDARD, .dlc = 0, .always_on = 1, .handler = canif_demo_rx_broadcast, .user_data = NULL },
+    { .can_id = CANIF_DEMO_RX_COMMAND_ID,   .can_mask = 0x7FFU, .id_type = CANIF_PORT_ID_STANDARD, .dlc = 0, .always_on = 1, .handler = canif_demo_rx_command,   .user_data = NULL },
+    { .can_id = CANIF_DEMO_RX_UDS_ID,       .can_mask = 0x7FFU, .id_type = CANIF_PORT_ID_STANDARD, .dlc = 0, .always_on = 1, .handler = canif_demo_rx_uds,       .user_data = NULL },
 };
 
 /* 0x180：周期状态；0x201：命令响应。两者都受 PDU 模式控制 */
 static const canif_tx_pdu_t g_tx_pdus[] =
 {
-    {
-        .pdu_id    = CANIF_DEMO_PDU_STATUS,
-        .always_on = 0,
-        .dlc       = 8,
-        .can_id    = CANIF_DEMO_TX_STATUS_ID,
-        .id_type   = CANIF_PORT_ID_STANDARD,
-        .confirm   = canif_demo_tx_confirm,
-        .user_data = NULL,
-    },
-    {
-        .pdu_id    = CANIF_DEMO_PDU_RESPONSE,
-        .always_on = 0,
-        .dlc       = 8,
-        .can_id    = CANIF_DEMO_TX_RESPONSE_ID,
-        .id_type   = CANIF_PORT_ID_STANDARD,
-        .confirm   = canif_demo_tx_confirm,
-        .user_data = NULL,
-    },
+    { .pdu_id = CANIF_DEMO_PDU_STATUS,   .always_on = 0, .dlc = 8, .can_id = CANIF_DEMO_TX_STATUS_ID,   .id_type = CANIF_PORT_ID_STANDARD, .confirm = canif_demo_tx_confirm, .user_data = NULL },
+    { .pdu_id = CANIF_DEMO_PDU_RESPONSE, .always_on = 0, .dlc = 8, .can_id = CANIF_DEMO_TX_RESPONSE_ID, .id_type = CANIF_PORT_ID_STANDARD, .confirm = canif_demo_tx_confirm, .user_data = NULL },
 };
 
 static canif_config_t g_canif_config =
