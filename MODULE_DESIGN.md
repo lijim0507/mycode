@@ -1,560 +1,438 @@
 # MODULE_DESIGN
 
+本文件说明 `modules/` 的架构设计规范和已有模块采用的组合方式。它不维护模块清单和构建入口：
+当前模块、平台 port、demo 用法见 [README.md](README.md)；AI 工作边界见
+[AGENTS.md](AGENTS.md)；命名和注释格式见 [CODING_STYLE.md](CODING_STYLE.md)。
+
 ## 1. 设计定位
 
-本项目的模块不是完整应用组件，而是可复制、可裁剪、可移植的嵌入式驱动代码片段。
+`modules/` 是可由实际项目按需复制的驱动代码库，不是完整应用。模块设计优先满足：
 
-模块设计优先满足：
+- 硬件相关代码与核心逻辑分离，Core 不依赖具体平台外设。
+- 公共 API 对调用方稳定，硬件细节封装在 port 层。
+- 模块之间通过抽象能力组合，不直接依赖对方的硬件实现。
+- 模块不强制依赖仓库内其他 demo、第三方库或应用层任务框架。
+- 需要复制到另一个工程时，模块自身的文件边界清晰，依赖可以明确列出。
 
-- 硬件相关代码和核心逻辑分离。
-- Core 层尽量可跨平台复用。
-- Port 层集中处理 GPIO、SPI、I2C、CAN、UART、RMT、Tick 等平台差异。
-- 上层模块通过抽象接口组合底层模块，而不是直接耦合具体硬件。
-- 每个模块可以单独拿到实际项目中使用。
+当前仓库同时有可构建的 demo。demo 负责板级初始化、任务创建、应用功能和模块选择；模块负责
+可复用的逻辑和 port 接口。BLE、Web OTA 等功能层当前位于 ESP32 demo 内，不属于
+`modules/`。
 
-## 2. 标准三层模块结构
+## 2. 标准三层结构
 
-典型模块目录：
+典型模块：
 
 ```text
 module_name/
-├── include/        对外 API、公共类型、模块配置
-├── core/           核心逻辑、协议、算法、状态机
-└── port/           平台适配接口和具体平台实现
+├── include/
+│   ├── module.h             对外 API、类型、句柄、回调原型
+│   └── module_config.h      编译期配置宏（按需）
+├── core/
+│   ├── module.c             公共 API 与状态管理
+│   └── module_internal.h    模块内部类型/原型（按需，不对应用暴露）
+└── port/
+    ├── module_port.h        port 接口、getter 声明
+    └── esp32_module_port.c  具体平台实现
 ```
 
-### include 层
+分层职责：
 
-`include/xxx.h` 是模块对外入口，负责：
+| 层级 | 职责 |
+| --- | --- |
+| `include/` | 调用方契约：公共类型、配置结构、API 声明、回调签名和生命周期说明 |
+| `core/` | 参数检查、状态机、协议解析、算法、数据流控制和并发/错误语义 |
+| `port/` | 把模块需要的硬件能力翻译成平台 SDK 调用，集中管理引脚、外设、锁和时序 |
 
-- 定义 public API。
-- 定义对外可见类型。
-- 定义用户需要配置或持有的 handle/config。
-- 隐藏内部状态和平台细节。
+规则：
 
-示例：
+- Core 不得包含 ESP-IDF、STM32 HAL、FreeRTOS 平台句柄等硬件相关头文件，也不得直接操作
+  外设。Core 可以包含自身公共头、内部头、port 接口头，以及 C 标准库头。
+- 应用依赖模块公共 API，不包含 `core/` 的内部头。是否包含 `port/` 头取决于注入方式：
+  编译期 getter 模式由 Core 在初始化时获取 driver，应用不需要 port；运行时 config 注入
+  模式由应用/组装层取得接口并传入 config（例如 `canif_demo` 显式传入 CanIf port，EEPROM
+  传入 SPI/I2C transport）。后一种情况是受控的组装依赖，不应演变成在应用里直接操作外设。
+- `port/` 的 `.h` 只暴露硬件抽象接口和 getter；引脚、外设实例、时钟等默认值放在平台 `.c`
+  文件内部。
+- 平台 port 文件通常一个平台一个文件，文件内 static 函数带平台前缀，例如
+  `esp32_imu_init()`、`stm32_w25q80_read()`。
 
-- `eeprom/include/eeprom.h`
-- `can_diag/isotp/include/isotp.h`
-- `key/include/key.h`
-- `ws2812/include/ws2812.h`
+当前结构并非严格统一，以下情况属于规划内的组织方式，不应强行改成标准模板：
 
-### core 层
+- `can_diag/` 是诊断模块容器，内部有独立的 `isotp/` 和 `uds/`，两者各自符合三层结构；
+  `can_diag` 目录本身不是模块。
+- `modules/port demo/` 是共享总线条目和移植模板集合，不是普通模块，也不是所有模块的唯一
+  port 类型来源。
+- `utility`、`sys_manager` 等纯逻辑模块没有 `port/`。
+- `mqtt`、`uart` 是未完成模块，不应把它们当作可用的分层范例。
+- `bq40z80/bms.c`、`bms.h` 是模块根目录下的集成示例，不属于 `include/core/port` 分层；
+  移植时应按需取用，不要把它当作模块公共 API。
 
-`core/` 是模块主体，负责：
+## 3. Port 层设计
 
-- 参数检查。
-- 状态管理。
-- 协议解析。
-- 数据流控制。
-- 状态机推进。
-- 调用 port driver 或 transport 接口。
+### 3.1 函数指针驱动表与 getter
 
-Core 层通常不直接使用平台外设 API。
-
-### port 层
-
-`port/` 负责硬件绑定，典型内容：
-
-- `xxx_port.h`：声明 port driver 获取函数或 port 配置接口。
-- `esp32_xxx_port.c`：ESP32 具体实现。
-- `stm32_xxx_port.c`：STM32 具体实现。
-- `linux_xxx_port.c`：Linux 模拟或测试实现。
-
-Port 层内部处理引脚、外设句柄、时钟、队列、ISR、平台 SDK 调用。
-
-## 3. Driver 注入模式
-
-多数模块通过函数指针结构体抽象硬件能力。
-
-典型模式：
+多数硬件模块用函数指针结构体描述 port 能力：
 
 ```c
 typedef struct
 {
     int  (*init)(void);
-    int  (*send)(uint32_t id, const uint8_t *data, uint8_t len);
-    int  (*receive)(uint32_t *id, uint8_t *data, uint8_t *len);
     int  (*deinit)(void);
-} xxx_driver_t;
+    int  (*send)(const uint8_t *data, uint16_t len);
+} xxx_port_driver_t;
 ```
 
-Core 初始化时在内部获取 driver：
+具体平台实现通过 `xxx_port_get_driver()` 返回静态 `const` 表：
 
 ```c
-int xxx_init(const xxx_config_t *config)
+const xxx_port_driver_t *xxx_port_get_driver(void)
 {
-    g_driver = xxx_port_get_driver();
-    // 校验 driver、初始化硬件...
-}
-```
-
-Core 保存 driver 指针：
-
-```c
-static const xxx_driver_t *g_driver;
-static bool g_initialized;
-```
-
-之后所有硬件访问都通过 `g_driver->xxx()` 完成。
-
-调用方（main.c 或上层模块）只需：
-
-```c
-xxx_init(&config);  // 不传入 driver，port 选择在编译期决定
-```
-
-适用模块：
-
-- `swi2c`
-- `imu`
-- `foc`
-- `isotp`
-- `bq40z80`
-- `ws2812`
-- `odrive_can`
-
-判据是 port 够不够薄：port 只做「把模块语义翻译成平台 SDK 调用」，
-换平台写几十到两百行就能复用 core。
-
-反过来，如果 port 的体量已经是一份完整的协议栈集成（初始化顺序、
-事件分发、生命周期编排），函数指针表就换不回任何东西——它唯一的
-作用是在运行期替换实现，而没有第二个实现时，那一跳只是开销。
-这类模块不用驱动注入，core 直接包含 `port/esp32_xxx_port.h` 并调用其中的
-具名函数（BLE 里是 `esp32_ble_*`），命名与文件风格和薄 port 保持一致：
-
-- `ble`：托管 NimBLE host 生命周期（NVS、协议栈初始化、GATT 注册、
-  广播、宿主任务、反初始化），`port/esp32_ble_port.c` 是栈胶水而非
-  可替换驱动。换协议栈时重写这一对 .h/.c，core 里跟着换掉几处调用，
-  派发 / CCCD / 分片可以原样保留。
-
-这类模块要在公共头写清它绑定的是哪个协议栈、能力边界在哪里，
-避免调用方误以为它可以像薄 port 一样随意换平台。
-
-## 4. Port Driver Getter 模式
-
-平台实现通过 getter 返回静态 driver 表。
-
-典型形式：
-
-```c
-const xxx_driver_t *xxx_port_get_driver(void)
-{
-    static const xxx_driver_t driver = {
+    static const xxx_port_driver_t driver =
+    {
         .init   = esp32_xxx_init,
-        .send   = esp32_xxx_send,
         .deinit = esp32_xxx_deinit,
+        .send   = esp32_xxx_send,
     };
 
     return &driver;
 }
 ```
 
-上层使用（core 在 init 内部调用 getter，而非由调用方传入）：
+Core 在初始化时获取并保存驱动指针；应用不需要知道平台函数名：
 
 ```c
-// core/xxx.c
-int xxx_init(const xxx_config_t *config)
+g_driver = xxx_port_get_driver();
+if (g_driver == NULL || g_driver->init == NULL)
 {
-    const xxx_driver_t *driver = xxx_port_get_driver();
-    // ...
+    return -1;
 }
 ```
 
-这种方式让应用层只依赖模块 API，不需要知道具体平台函数名或 port getter。
+port 表本身是静态只读对象，不动态分配。接口函数的参数应表达数据或实例上下文，不应包含
+GPIO 号、SPI host、I2C 总线号、HAL handle 等硬件配置。
 
-## 5. Port 自封装硬件配置
+### 3.2 硬件配置和 init 签名
 
-新 port 设计中，硬件参数应尽量放在 port 文件内部。
-
-推荐：
+硬件参数放在 port `.c` 顶部，通过 `#ifndef ... #define ...` 给出默认值，允许编译选项覆盖：
 
 ```c
 #ifndef ISOTP_ESP32_TWAI_TX_GPIO
 #define ISOTP_ESP32_TWAI_TX_GPIO    GPIO_NUM_21
 #endif
 
-static int esp32_isotp_init(void)
+static int esp32_isotp_port_init(void)
 {
-    ...
+    /* 使用上方宏配置硬件 */
 }
 ```
 
-目标：
+port 接口的 init 不接收硬件配置：
 
-- Core 层不接触引脚号、外设实例、平台句柄。
-- 上层调用者不关心底层硬件细节。
-- 用户需要修改硬件参数时，通过宏覆盖或编辑 port 文件完成。
+- 单实例端口通常是 `int (*init)(void)`。
+- 多实例端口可以使用 `int (*init)(void *ctx)`；`ctx` 是 port 实例自己的上下文，不是调用方
+  传入的硬件配置。实例上下文由 port 侧定义并填充，例如 `canif` 的 `canif_port_t`。
+- 多实例的驱动表也可以同时接收实例上下文和其他数据参数，接口必须在 port 头写清每个参数
+  的含义和生命周期。
 
-历史模块中仍有 `void *port_cfg` 模式，新增模块优先使用 port 自封装方式。
+### 3.3 两种依赖注入方式
 
-## 6. Transport 抽象模式
+模块的硬件能力有两种常见来源，选择依据是“模块是否拥有这份硬件能力、是否需要运行时替换或
+多实例”。
 
-部分模块不仅对接硬件，还会把自身 core API 再包装成更高层 transport，供其他模块复用。
+1. **编译期选择 port，Core 内部取 getter**
 
-典型例子是 `swi2c`：
+   适合同一平台只有一个实现、模块拥有硬件资源的场景。应用不看到 driver，只调用模块 API。
+   例如 `foc`、`encoder`、`fault_log`、`fct-protocol`、`key`、`ws2812` 等。
 
-```c
-typedef struct i2c_transport
-{
-    int     (*start)(void);
-    int     (*stop)(void);
-    int     (*send_byte)(uint8_t byte);
-    uint8_t (*receive_byte)(void);
-    int     (*send_ack)(uint8_t bit);
-    uint8_t (*receive_ack)(void);
-} i2c_transport_t;
-```
+2. **运行时通过 config 注入接口**
 
-`swi2c_get_transport()` 将 `swi2c_start()`、`swi2c_stop()` 等 core API 组成 transport。
+   适合传输方式可替换、多个上层模块共享同一总线、或模块本身不拥有硬件的场景。例如：
 
-EEPROM 模块通过 `i2c_transport_t` 使用 I2C，不直接依赖 SWI2C 的内部实现。
+   - `eeprom_init()` 接收 I2C transport 或 SPI driver；配置里的 `transport` 类型由
+     `config->type` 决定。
+   - `logger_init()` 接收日志驱动表。
+   - `isotp_init()` 接收 CAN 发送函数和毫秒时钟。
+   - `canif_config_t.port` 可显式指定控制器；省略时使用平台默认 getter。
+   - `key_init()` 接收按键配置表，表中的回调由应用提供。
 
-这种模式适合：
+两种方式都允许存在。不要为了让所有模块“格式一致”而把已经稳定的 API 改成另一种注入方式；
+新模块按是否需要替换/多实例选择，并在公共头写清依赖的生命周期。
 
-- 一个底层模块被多个上层模块复用。
-- 上层只需要协议传输能力，不需要知道底层是硬件 I2C 还是软件 I2C。
-- 未来替换底层实现时保持上层 API 不变。
+### 3.4 共享接口类型
 
-## 7. Adapter 适配模式
+`modules/port demo/` 提供共享 SPI/I2C/UART/CAN 接口类型和移植模板，当前被 `at`、`eeprom`、
+`imu`、`odrive_can` 等模块使用。使用时按实际头文件和模块 port 代码为准，不要假设每个模块
+都只依赖这里。
 
-当 core 内部还集成芯片级子驱动时，可以用 adapter 把项目 driver 接口转换成芯片库需要的接口。
+现状说明：
 
-典型例子是 `imu`：
+- `canif` 需要多实例控制器、过滤器和 bus-off 恢复能力，使用自带的 `canif_port_t`/`canif_trcv_t`
+  接口，不复用 `port demo` 的简单 CAN 表。
+- 部分模块有专用接口（如 `key_port_driver_t`、`fault_log_port_driver_t`、
+  `fct_port_driver_t`），这比把专用能力塞进通用表更清晰。
+- `i2c_transport_t` 当前还存在历史重复定义（`swi2c.h` 与 `bq40z80_port.h` 各定义一份）。
+  这是已知遗留问题；新代码不要复制同名类型。涉及两个头文件时先确认 include 关系，避免同一
+  编译单元同时引入两个不同类型。
 
-- `imu_driver_t` 由 port 层提供 SPI、CS、delay。
-- `imu/core/imu.c` 内部持有 `icm42688_handle_t`。
-- `imu_spi_send_adapter()`、`imu_spi_recv_adapter()`、`imu_set_cs_adapter()` 把 `imu_driver_t` 转成 `icm42688` 所需接口。
+新模块需要共享能力时先查已有公共头，能复用就复用；确实需要新增总线接口时，类型名要带模块
+前缀或放入清晰的共享接口头，并在设计说明中说明其用途。不要通过某个上层模块的 port 头去
+借类型。
 
-设计效果：
+### 3.5 直接调用命名 port 函数
 
-- `icm42688` 芯片逻辑可以保持独立。
-- `imu` 模块对外提供统一 IMU API。
-- 平台差异仍然只存在于 port 层。
+当能力是固定的平台服务、不需要运行时替换，而且放在函数指针表里没有实际收益时，Core 可以
+直接调用 port 头中声明的命名函数。例如 UDS 的 Flash 擦写、校验、复位、通信控制和 DTC 钩子
+由 `uds_port.h` 声明，应用在 demo 或产品工程中实现；Core 通过这组函数把平台动作交给应用。
 
-适合用于：
+允许这种做法的前提：
 
-- 传感器芯片驱动封装。
-- 外部协议库接入。
-- 将第三方/旧代码适配到本项目架构。
+- 接口在 port 头中明确声明，签名不暴露平台 SDK 类型；
+- 参数是地址、长度、数据或服务级信息，不是引脚、外设句柄等硬件配置；
+- 函数是模块端口边界的一部分，而不是 Core 直接包含平台 SDK 或直接操作外设；
+- 公共头/port 头说明调用上下文和必需实现。
 
-## 8. Handle 模式
+不要因为存在这种例外，就在 Core 里直接写 `esp_*`、`HAL_*` 或操作 FreeRTOS 句柄。
 
-部分模块使用 handle 表示一个逻辑实例。
+## 4. 实例模型与初始化
 
-典型例子：
+### 4.1 三种常见形态
 
-- `isotp_handle_t`
-- `ws2812_handle_t`
-- `key_t`
+| 形态 | 状态存放 | 当前例子 | 适用场景 |
+| --- | --- | --- | --- |
+| 单实例 | Core 内静态 `g_` 状态 | `fct-protocol`、`fault_log`、`inmp441`、`encoder`、`ws2812` | 硬件资源天然只有一个，模块直接使用 |
+| 调用方分配 handle | handle 结构由调用方分配，配置决定 ID/缓冲区 | `canif_t`、`isotp_handle_t` | 多实例、多个 CAN 控制器/协议会话 |
+| 模块持有内部句柄 | 模块内部隐藏芯片库对象 | `imu` 内部的 `icm42688_handle_t` | 对外暴露统一 API，内部封装芯片子驱动 |
 
-### 调用方分配对象
+单实例模块需要把“只有一份”的约束写在公共头，并提供必要的生命周期管理。多实例 handle 必须
+明确调用前是否清零、哪些字段由模块维护、缓冲区由谁持有以及能否并发使用。例如 `canif_t`
+要求调用方先清零，`isotp_handle_t` 使用外部传入的收发缓冲区；不要把这些差异藏起来。
 
-`key_t` 属于调用方分配对象：
+### 4.2 init 签名
 
-```c
-key_t key;
-key_config_t config = {
-    .read     = my_key_read,
-    .get_tick = my_key_tick,
-};
-key_init(&key, &config);
-```
+按配置来源选择形式，不强制所有模块使用同一种：
 
-特点：
-
-- 支持多个实例。
-- 内存生命周期由调用方控制。
-- 适合轻量状态机。
-
-### 模块返回不透明句柄
-
-`ws2812_handle_t` 属于不透明句柄：
-
-```c
-typedef struct ws2812_dev *ws2812_handle_t;
-```
-
-特点：
-
-- 隐藏内部结构。
-- API 更稳定。
-- 适合内部状态较复杂的模块。
-
-### 协议状态句柄
-
-`isotp_handle_t` 保存发送、接收、多帧状态、缓冲区、回调等协议状态。
-
-特点：
-
-- 协议逻辑可重入到不同 handle。
-- 模块全局 driver 与实例状态分离。
-- 适合 CAN ID、收发缓冲、状态机都与实例相关的协议。
-
-## 9. 单例模块状态模式
-
-部分模块采用模块级单例状态：
-
-```c
-static const xxx_driver_t *g_driver;
-static bool g_initialized;
-static xxx_config_t g_config;
-```
-
-适用场景：
-
-- 底层硬件资源天然只有一个。
-- 当前项目只需要一个实例。
-- 模块复制到实际项目时希望简单直接。
-
-典型模块：
-
-- `eeprom`
-- `swi2c`
-- `imu`
-- `uds`
-- `ble`（单例，但状态里没有 `g_driver`：见第 3 节，它直接调用 port 的具名函数）
-
-单例模块应提供：
-
-- `xxx_init()`
-- `xxx_deinit()`
-- `g_initialized` 检查
-- 重复初始化时先释放旧资源或安全返回
-
-## 10. 轮询状态机模式
-
-多个模块使用非阻塞轮询推进状态机。
-
-典型 API：
-
-```c
-void xxx_poll(void);
-void xxx_process(void);
-void xxx_scan(xxx_t *obj);
-```
-
-典型模块：
-
-- `isotp_poll()`
-- `uds_poll()`
-- `uds_process()`
-- `key_scan()`
-- `key_manager_scan()`
-
-设计原则：
-
-- API 内部不长时间阻塞。
-- 调用方在主循环、定时任务或 RTOS task 中周期调用。
-- 时间判断通过 port 提供的 tick 或 driver `get_ms()` 完成。
-- 状态机每次只推进一小步。
-
-这种方式适合协议栈、按键检测、超时控制、多帧传输。
-
-## 11. 回调事件模式
-
-模块通过 callback 把异步事件交给上层。
-
-典型例子：
-
-```c
-typedef void (*key_callback_t)(key_t *key, key_event_t event, void *user_data);
-typedef void (*isotp_recv_cb_t)(void *user_data, uint8_t *data, uint16_t len);
-```
-
-使用方式：
-
-- `key_register_callback()` 注册按键事件，并传入 `user_data`。
-- `isotp_register_recv_cb()` 注册完整数据接收事件，并传入 `user_data`。
-- UDS 使用 ISO-TP 接收回调置位请求标志，再由 `uds_process()` 处理。
-
-设计原则：
-
-- 回调中尽量少做重活。
-- ISR 或接收回调只搬运数据、置标志。
-- 复杂解析放到 `process()` 或 task 上下文执行。
-
-## 12. 上层协议组合模式
-
-上层协议模块通过组合底层模块构建更高层功能。
-
-典型链路：
-
-```text
-UDS
-└── ISO-TP
-    └── CAN port driver
-        └── ESP32 TWAI / STM32 CAN
-```
-
-UDS 模块不直接操作 CAN，而是：
-
-1. 调用 `isotp_init(&isotp_config)` 配置发送函数与毫秒时钟。
-2. 调用 `isotp_handle_init()` 初始化 `isotp_handle_t`。
-3. 调用 `isotp_register_recv_cb()` 注册 ISO-TP 接收回调。
-4. 在 `uds_poll()` 中推进 ISO-TP。
-5. 在 `uds_process()` 中解析 UDS SID 并调用 service handler。
-
-另一个典型链路：
-
-```text
-EEPROM
-└── i2c_transport_t
-    └── SWI2C core
-        └── SWI2C port
-```
-
-这种组合方式让上层模块依赖抽象能力，而不是依赖具体硬件。
-
-## 13. Service Table 模式
-
-协议类模块可使用服务表分发请求。
-
-典型例子是 UDS：
-
-```text
-SID -> service type -> handler
-```
-
-处理流程：
-
-1. 收到完整请求。
-2. 读取 SID。
-3. 查询服务表。
-4. 按服务类型解析请求格式。
-5. 调用 handler。
-6. 生成正响应或负响应。
-
-适合：
-
-- UDS 诊断服务。
-- AT 命令表。
-- 自定义串口协议命令。
-- BLE characteristic 命令分发。
-
-## 14. 缓冲区与数据流设计
-
-常见缓冲设计：
-
-- 模块内部静态缓冲区：适合单例协议栈，如 UDS 请求缓冲。
-- handle 内部缓冲指针：适合协议实例，如 ISO-TP。
-- 调用方传入缓冲区：适合读写 API，如 EEPROM。
-- ring buffer：适合 ISR 到 task 的数据交接，如 CAN RX。
-
-数据流通常遵循：
-
-```text
-port 接收原始数据
--> core 收集 / 解码
--> 状态机判断完整性
--> callback 或 process 分发
--> 上层生成响应
--> core 编码
--> port 发送
-```
-
-## 15. 推荐的新模块模板
-
-新增模块优先按以下方式设计：
-
-```text
-xxx/
-├── include/
-│   └── xxx.h
-├── core/
-│   └── xxx.c
-└── port/
-    ├── xxx_port.h
-    └── esp32_xxx_port.c
-```
-
-`include/xxx.h`：
-
-- public config / handle / enum
-- public API
-- 必要的 driver typedef
-
-`core/xxx.c`：
-
-- `static const xxx_driver_t *g_driver`
-- `static bool g_initialized`
-- 参数检查
-- 状态机 / 协议 / 算法
-- 不直接写平台外设代码
-
-`port/xxx_port.h`：
-
-```c
-const xxx_driver_t *xxx_port_get_driver(void);
-```
-
-`port/esp32_xxx_port.c`：
-
-- ESP-IDF include
-- 硬件参数宏
-- static platform context
-- static platform functions
-- static const driver table
-- `xxx_port_get_driver()`
-
-## 16. 选择哪种模块形态
-
-| 场景 | 推荐形态 |
+| 场景 | 常见签名 |
 | --- | --- |
-| 单硬件资源、简单驱动 | 单例模块 + driver 注入 |
-| 多个逻辑实例 | handle 模式 |
-| 上层复用底层总线能力 | transport 抽象 |
-| 协议栈、多帧、超时 | poll 状态机 |
-| 异步事件通知 | callback 模式 |
-| ISR 收包、task 处理 | ring buffer + flag/process |
-| 芯片子驱动封装 | adapter 模式 |
-| 命令/服务分发 | service table 模式 |
-
-## 17. 历史兼容原则
-
-当前代码中已有一些历史设计差异：
-
-- 旧模块可能仍使用 `void *port_cfg`。
-- 个别 core 会直接包含平台相关头文件。
-- 某些模块还不是完整三层结构。
-- CMake 中的模块列表与实际目录可能不完全一致。
-
-处理原则：
-
-1. 新模块优先遵循本文档。
-2. 修改旧模块时先保持原有 API 可用。
-3. 不在无关任务中大规模迁移架构。
-4. 只有用户明确要求时，才做模块结构升级或接口破坏性调整。
-
-## 18. 初始化接口约定
-
-### 三类初始化模板
-
-按配置来源选择，不强行统一成同一种签名：
-
-| 场景 | 签名 |
-| --- | --- |
-| 编译期配置、单硬件资源 | `int xxx_init(void)` |
-| 运行期配置、单例 | `int xxx_init(const xxx_config_t *config)` |
+| 编译期配置、无模块级运行参数 | `int xxx_init(void)` |
+| 单实例、需要模块级运行期配置 | `int xxx_init(const xxx_config_t *config)` |
 | 多实例 | `int xxx_init(xxx_t *handle, const xxx_config_t *config)` |
+| 多实例且配置在独立 init 中 | `int xxx_handle_init(xxx_handle_t *handle, const xxx_handle_config_t *config)` |
+
+当前仓库中存在 `encoder_init(void)`、`key_init(const key_cfg_t *table, uint32_t count)`、
+`foc_init(const foc_config_t *config)`、`canif_init(canif_t *canif, const canif_config_t *config)`
+和 `isotp_handle_init(isotp_handle_t *handle, const isotp_handle_config_t *config)` 等不同形式。
+公共头是最终依据，不要依据模块名或旧模板猜测。
 
 约定：
 
-- `config` 为 `NULL` 时使用模块默认值（依赖项缺失时返回错误）。
-- port 单例为 `int (*init)(void)`；port 多实例为 `int (*init)(void *ctx)`，`ctx` 是实例上下文，不是硬件配置。
-- 所有模块级 `init` / `deinit` 返回 `int`：`0` 成功，负值失败。
-- 重复 `init` 先执行 `deinit`，`deinit` 可重复调用且失败不破坏状态。
+- 配置结构只承载模块级/逻辑级配置。硬件参数留在 port 文件。缓冲区、表等大对象若只保存指针，
+  必须在公共头写明生命周期；小配置可拷贝。
+- 配置允许为 `NULL` 时必须在公共头明确写出默认值来源；不支持时必须检查并返回参数错误。
+- 模块级 `init`/`deinit` 通常返回 `int`，新模块优先采用 `0` 成功、负值失败并在公共头列出
+  具体错误含义。已有模块的协议状态码或 `0/1` 返回是历史事实，按各模块公共头处理。
+- **重复调用 init 的行为没有统一“必须”语义。** 当前 `canif`、`fault_log`、`key` 在已初始化
+  时直接返回成功；`encoder`、`fct-protocol`、`inmp441`、`foc` 等会先反初始化再重新初始化。
+  新模块必须选定一种行为并在公共头说明，不能依赖调用方猜测；已有模块不要为了统一而顺手
+  改写。
+- 建议 `deinit` 在未初始化时可安全返回成功，并释放本模块持有的硬件/锁；如果某个模块的
+  deinit 不能重复调用，要在公共头声明。
+- init 负责清空/建立本模块的运行状态；不默认创建任务。任务由应用创建。
 
-### 依赖与事件分离
+### 4.3 事件回调的注册方式
 
-- 依赖（发送函数、时钟、日志驱动、I2C transport、按键读取函数）放进 `config` 或由 port getter 提供。
-- 事件回调（接收完成、URC、按键事件、CAN Rx）不放进 `init`，由独立的 `xxx_register_xxx()` 注册。
-- 回调注册函数返回 `int`，并携带 `void *user_data`；传 `NULL` 取消注册。
-- `init` 负责清空回调，调用顺序为 `init` → `register` → `start/poll`。
-- 静态回调表可放在 `config` 中，但必须注明生命周期，并携带 `user_data`。
+事件回调有两种当前形式：
 
-### 配置结构
+- 随配置/表传入：`key_cfg_t` 中为每个按键项提供 `cb` 和 `user_data`；`canif_rx_pdu_t`、
+  `canif_tx_pdu_t` 提供回调；日志驱动表也随 config 传入。
+- 独立注册：`isotp_register_recv_cb()`、`at_register_urc()` 在初始化和运行之间注册回调，
+  `user_data` 随注册传入。
 
-- 一个模块只暴露一个 `const xxx_config_t`。
-- 小配置按值拷贝；缓冲区、静态表等大对象只保存指针，并在注释中说明生命周期。
-- `init` 不创建任务；任务由 `start` 创建、`stop` 停止，或在应用层统一创建。
+选择哪种方式由实例生命周期和注册时机决定。新增 API 必须明确：
+
+- 回调在哪个上下文执行（`poll`/`scan` 的调用任务、ISR、接收任务等）；
+- 回调期间数据指针的有效期；
+- 回调是否允许阻塞、能否重入、失败如何处理；
+- 传 `NULL` 是否表示取消注册，以及未初始化时的行为。
+
+不要把“所有事件都必须独立注册”当成绝对规则，也不要反过来要求所有回调都放进 config；
+以当前公共头和模块职责为准。
+
+### 4.4 任务和并发
+
+模块默认不创建 RTOS 任务。需要周期推进的模块提供非阻塞入口：
+
+- `canif_poll()` / `isotp_poll()` / `uds_poll()` / `fct_poll()` / `fault_log_poll()`；
+- `key_scan()` 等扫描函数由应用周期调用。
+
+应用决定主循环或任务、周期、栈和优先级。模块要在公共头写清线程模型：是否加锁、哪些 API
+可以在 ISR 调用、哪些 API 只能由单一 poll owner 调用、配置表是否必须静态存储。例如
+`fault_log` 的 report/clear 与 poll/flush/erase 并发约束不同，`canif` 的回调和 `canif_poll()`
+上下文也不同，不能只看函数名假设线程安全。
+
+## 5. 数据所有权和缓冲区
+
+常见的数据归属方式：
+
+- **模块静态缓冲区**：单实例协议栈常用，例如 UDS 自己的 ISO-TP 收发缓冲、FCT 的发帧缓冲。
+  调用方用完 API 即可，不需要管理这些缓冲。
+- **handle 内保存的指针**：调用方提供收发缓冲并保证生命周期，例如 ISO-TP handle、CAN
+  PDU 表和配置表。
+- **调用方传入缓冲区**：读写 API 由调用方提供目标内存，例如 EEPROM、W25Q80、INA226。
+- **队列/环形缓冲**：用于 ISR/接收任务到应用任务的数据交接，需要明确满/空时的行为。
+
+公共头必须说明：
+
+- 配置表、RX/TX PDU 表、回调表是拷贝还是只保存指针；
+- 指针指向的缓冲区在 init 之后是否还需要保持有效；
+- 回调收到的指针只在回调期间有效，还是由模块长期持有；
+- 数据被覆盖、队列满或发送未确认时返回什么结果。
+
+## 6. 模块组合和当前链路
+
+### 6.1 CAN 诊断链
+
+当前实际组合关系：
+
+```text
+应用
+ ├── UDS（应用实现 uds_port_* 平台钩子）
+ │   └── ISO-TP handle
+ │        ├── send 回调 ──> CanIf 的原始发送 API
+ │        └── get_ms 回调
+ ├── ISO-TP 模块级配置（应用调用 isotp_init 注入 send/get_ms）
+ └── CanIf（应用周期调用 canif_poll）
+     ├── Rx PDU 回调 ──> uds_feed_can_message()
+     └── canif_port / TWAI 控制器
+```
+
+正确初始化顺序是：
+
+1. 应用初始化 CanIf，配置 RX/TX PDU 表并取得控制器。
+2. 应用以发送函数和毫秒时钟调用 `isotp_init()`。发送函数把完整 CAN 帧交给
+   `canif_transmit_raw()` 或应用自己的出口。
+3. 应用调用 `uds_init()`；UDS 初始化自己的 ISO-TP handle 并注册接收回调。
+4. 应用把 UDS 请求 ID 的 Rx PDU 回调接到 `uds_feed_can_message()`。
+5. 应用在任务中调用 `canif_poll()` 和 `uds_poll()`。ISO-TP 组好的 CAN 帧通过发送回调进入
+   CanIf；`canif_transmit_raw()` 只有入队结果，没有异步发送确认。CanIf 的 TX confirm 只对
+   配置了 `confirm` 的 Tx PDU 生效，不能假设原始帧路径也有确认回调。
+
+约束：
+
+- 在这条诊断链路中，`canif` 是 CAN 控制器的入口。不要让 ISO-TP、UDS 或 demo 再初始化一份
+  TWAI。
+- **当前仓库还存在另一条独立 CAN 路径：** `odrive_can` 使用 `can_port_driver_t`，其 ESP32
+  port 会直接调用 `twai_driver_install()`/`twai_start()`。因此 `canif` 和 `odrive_can` 不能
+  同时初始化同一个 TWAI 控制器；使用 ODrive 的项目如果还需要 UDS 诊断或普通 PDU 路由，需要
+  先处理控制器所有权，不能把两个模块直接并列初始化。
+- 新增 CAN 上层协议优先复用 CanIf 的抽象或与应用约定的同一控制器入口，不要再增加第三份
+  独立 TWAI 初始化。把 ODrive 迁移到 CanIf 属于接口级改造，必须有单独任务和调用方确认。
+- UDS 的 `uds_init()` 负责自己的 ISO-TP handle，不会替代应用对 `isotp_init()` 的调用。
+- 上层不直接依赖具体 TWAI/STM32 CAN 实现，而是通过 CanIf port 或应用注入的发送函数。
+- 接收回调中只搬运数据和置标志；复杂解析放到 `uds_poll()` 或应用任务中。
+
+### 6.2 总线复用
+
+`eeprom` 展示了另一种组合方式：模块不拥有 I2C/SPI 控制器，而是通过 config 接收
+`i2c_transport_t` 或 `spi_port_driver_t`。上层只依赖事务能力，具体是硬件 I2C、SWI2C 还是
+SPI 由应用装配。transport 的初始化/反初始化由调用方负责时，模块不会替调用方隐式操作总线。
+
+### 6.3 芯片子驱动适配
+
+`imu` 在 Core 内持有 `icm42688` 的 handle，并通过 adapter 把 `spi_port_driver_t` 的
+`spi_send`/`spi_recv`/`cs` 操作转换成芯片库需要的接口。这样芯片驱动可以独立演化，IMU 对外
+仍提供统一 API，平台细节仍在 port 层。适合接入外部协议库、旧代码或需要保持独立芯片子驱动的
+场景。
+
+## 7. 常用设计模式
+
+| 模式 | 作用 | 当前例子 |
+| --- | --- | --- |
+| Driver + getter | 把硬件能力抽象为函数指针表 | `ws2812`、`w25q80`、`fault_log` |
+| Transport 接口 | 上层复用总线能力，不关心总线实现 | `eeprom`、`swi2c`、`odrive_can` |
+| Adapter | 把项目接口适配成芯片库/外部库所需接口 | `imu` 与 `icm42688` |
+| 单实例状态 | 一份硬件、一份静态状态 | `encoder`、`fct-protocol`、`inmp441` |
+| Handle/实例 | 多实例、多会话状态 | `canif_t`、`isotp_handle_t` |
+| Poll 状态机 | 非阻塞推进协议和超时 | `canif_poll()`、`isotp_poll()`、`uds_poll()` |
+| 回调 | 异步接收、事件通知 | CAN Rx、ISO-TP 接收、AT URC、key 事件 |
+| Service table | 按命令/服务号分发处理函数 | UDS 的 SID 到服务处理函数映射 |
+| Ring buffer/标志位 | ISR 到任务的数据交接 | 应用层接收队列、UDS 的请求标志 |
+
+选择依据：
+
+- 一份硬件、一个逻辑实例、无需运行时替换：单实例 + 编译期 port。
+- 需要多个控制器、多个协议会话或调用方管理内存：handle。
+- 上层只需要传输能力：transport/config 注入。
+- 协议需要分段、超时、流控：poll 状态机 + handle。
+- 接收事件需要交给上层任务：回调只置标志/搬数据，任务里做解析。
+- 大量命令按编号分发：service table，避免长 `if/else` 链。
+
+## 8. 缓冲区、轮询和回调的分工
+
+推荐的数据流：
+
+```text
+port 接收原始数据
+  -> core 校验/收包/解码
+  -> 状态机判断报文是否完整
+  -> 置标志或调用回调交给上层
+  -> 应用/上层解析并生成响应
+  -> core 组帧
+  -> port 发送
+```
+
+设计要点：
+
+- 接收回调或 ISR 中不解析复杂协议、不写 Flash、不阻塞等待。
+- 超时判断使用注入的毫秒时钟或 port 的 tick，不在 Core 调用平台 `esp_timer`/HAL tick。
+- 一次 poll 只推进有限工作（例如受限的接收帧数和发送队列处理量），避免长期占用任务。
+- 错误状态（bus-off、发送失败、队列满、存储失败）要能从公共 API 或状态结构中观察，不能
+  只静默丢弃。
+
+## 9. 新模块模板
+
+新增硬件模块时优先按以下结构开始：
+
+```text
+module_name/
+├── include/module_name.h
+├── include/module_name_config.h     如需要编译期配置
+├── core/module_name.c
+├── port/module_name_port.h
+└── port/esp32_module_name_port.c
+```
+
+实施步骤：
+
+1. 先确认模块是否真的需要硬件 port；纯算法放在 Core，无 port。
+2. 在公共头定义配置、handle、回调、状态和错误返回，写清生命周期/并发语义。
+3. 把引脚、外设实例、时钟、HAL handle 放 port `.c` 的 `#ifndef` 宏里；port 的 init 不接
+   硬件配置。
+4. Core 只通过 port getter、port 头声明的命名服务或 config 注入的接口访问硬件。
+5. 需要接入 ESP32 demo 时，再加 `common/manifests/<模块名>.cmake` 和 `DEMO_MODULES` 条目；
+   不要为模块单独创建 CMakeLists，也不要把模块随意加入其他 demo。
+6. 只有用户要求时才补 README；模块公共头注释和必要文档要随 API 一起更新。
+
+新模块默认不引入动态内存、全局可变状态、后台任务和外部依赖。确实需要时，先确认现有模块的
+生命周期和复制到其他工程的成本。
+
+## 10. 演进和兼容
+
+本仓库历史较长，存在以下合理差异：
+
+- 有的模块使用编译期 port getter，有的使用 config 注入；有的模块两种都用。
+- 有的模块首次实现较早，返回码、init 重复调用行为和类型命名不完全统一。
+- 部分公共接口类型来自 `port demo`，部分模块有专用接口；`i2c_transport_t` 仍有历史重复
+  定义。
+- CAN 控制器目前不是单一所有者：`canif` 拥有通用 CAN 接口层的 port，`odrive_can` 仍保留
+  自己的 `can_port_driver_t` 和 TWAI port。后者是现状，不是新模块的模板。
+- 早期模块、demo 功能层和模块根目录的集成示例不完全遵循三层模板。
+
+处理原则：
+
+1. 新代码遵守本文件；旧代码修改时保持原有 API 和模块局部风格。
+2. 不在无关任务中迁移注入方式、重命名接口或统一所有错误码。
+3. 需要破坏性变更时，由用户明确要求，并同步更新调用方、demo、清单和文档。
+4. 发现文档与代码不一致时，先以当前代码和公共头确认现状，再更新对应文档；不要用假设补齐
+   缺失信息。
+5. 共享类型的最终解释权在对应的公共头：公共头定义接口，模块 port 文件定义平台行为，应用
+   负责组装和生命周期。

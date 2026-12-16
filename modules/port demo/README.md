@@ -1,97 +1,97 @@
-# port demo — 底层总线接口类型定义
+# port demo — 共享总线接口类型与移植模板
 
-本目录是仓库内**所有 `xxx_port_driver_t` 类型的唯一来源**。它定义各模块 core 注入底层
-驱动时使用的接口形状，让 SPI / I2C / CAN / UART 的抽象在每个模块里长得一样，而不是
-每个模块各定义一份私有结构体。
-
-配套设计说明见 `docs/superpowers/specs/2026-08-10-port-demo-design.md`。
+本目录集中提供 SPI、I2C、UART、CAN 的通用接口类型和对应的 `.c` 移植模板，方便不同模块复用
+一致的底层接口形状。它不是普通驱动模块，也不是所有模块唯一的 port 类型来源。
 
 ## 它是什么，不是什么
 
-- **是**：接口规范。每个模块的 `core/` 通过这里的 typedef 接收驱动指针，不关心底层是
-  ESP32 还是 STM32，也不关心是轮询、中断还是 RTOS 队列。
-- **不是**：驱动实现。目录下的 `.c` 是可编译的空桩和移植模板，不会被任何 demo 构建收录；
-  demo 只把本目录加入 include 路径（见 `demo/esp32s3_demo/common/manifests/port_if.cmake`）。
-
-因此在 demo 里调用 `xxx_port_get_driver()` 能编过但会链接失败，这是预期行为——真正的
-实现在各模块自己的 `port/` 目录，或由使用者从这里的 `.c` 复制改写。
+- **是**：共享接口定义和移植参考。当前使用本目录头文件的模块包括 `at`（UART）、`eeprom`
+  （SPI）、`imu`（SPI）和 `odrive_can`（CAN）。
+- **不是**：所有 `xxx_port_driver_t` 的唯一来源。`canif` 使用自带的 `canif_port_t`；
+  `key`、`fault_log`、`fct-protocol` 等模块也有各自的 port 接口。需要专用能力时定义模块自己的
+  port 接口是正常做法。
+- **不是**：可直接使用的驱动实现。本目录下的 `.c` 是空桩和移植模板，不会被 demo 自动编译；
+  它们的存在是为了说明接口形状，不保证调用后能工作。
+- **不是**：一个新模块的构建入口。目录名含空格，接入时作为 include 路径处理；不要把它当作
+  可编译模块加入源文件列表。
 
 ## 目录内容
 
 | 文件 | 接口类型 | 能力 |
-|---|---|---|
+| --- | --- | --- |
 | `can_port.h` | `can_port_driver_t` | init / deinit / send / receive |
-| `i2c_port.h` | `i2c_port_driver_t` | init / deinit / write / read / write_read（传输层，带设备地址） |
+| `i2c_port.h` | `i2c_port_driver_t` | init / deinit / write / read / write_read（事务级，带设备地址） |
 | `spi_port.h` | `spi_port_driver_t` | init / deinit / cs_set / write / read / transceive / delay_us / delay_ms |
 | `uart_port.h` | `uart_port_driver_t` | init / deinit / send / receive |
 
-## 统一约定
+`.c` 文件是可编译的空桩和移植模板：
+
+- 用 `CAN_DRIVER_MODE`、`UART_MODE_*`、`SPI_MODE_*` 等宏区分轮询/中断/RTOS 形态；
+- 平台相关步骤（`twai_driver_install`、`HAL_CAN_Init`、`xQueueSendFromISR` 等）写在注释里；
+- 函数体大多是 `return 0`，只保证结构完整，移植时按注释替换为实际调用。
+
+## 共享接口的约定
+
+以下约定适用于本目录提供的接口，不自动适用于仓库中所有专用 port：
 
 | 约定 | 内容 |
-|---|---|
-| init 签名 | 一律 `int (*init)(void)`，不携带硬件配置参数 |
-| 硬件参数 | 放在具体 port 实现的 `.c` 顶部，用 `#ifndef` 宏定义，编译选项可覆盖 |
-| 同步原语 | 接口只暴露同步调用；ISR / RingBuffer / 互斥 / RTOS 阻塞属于 port 实现内部 |
-| 超时 | 所有 `receive` 带 `timeout_ms`，`0` 表示非阻塞 |
-| 返回值 | `0` 成功，负值失败；各头文件注释里写明了具体错误码含义 |
+| --- | --- |
+| init 签名 | 单实例接口为 `int (*init)(void)`，不携带硬件配置参数 |
+| 硬件参数 | 放在具体 port 实现 `.c` 顶部，用 `#ifndef` 宏定义，编译选项可覆盖 |
+| 同步原语 | 接口只暴露同步调用；ISR、RingBuffer、互斥、RTOS 阻塞属于 port 内部实现 |
+| 超时 | `receive` 等操作带 `timeout_ms`，`0` 表示非阻塞（以各头文件注释为准） |
+| 返回值 | `0` 成功，负值失败；具体错误码在各头文件中说明 |
 | getter | `<bus>_port_get_driver()`，返回指向静态 `const` 表的指针 |
-| 依赖 | 头文件只 include `<stdint.h>`，不引入任何平台头或模块头 |
+| 依赖 | 这些头文件只 include `<stdint.h>`，不引入平台头或模块头 |
 
-`i2c_port_driver_t` 定义的是**事务层**；GPIO 位带模拟 I2C 属于 `swi2c` 模块内部实现，
-由它包装成 `i2c_transport_t`，不出现在本目录。
+`canif` 的多实例接口使用 `int (*init)(void *ctx)`，其中 `ctx` 是实例上下文而不是硬件配置；
+它是本约定在多实例场景下的变化，详见 `canif/include/canif_port_types.h`。
 
-## `.c` 文件的定位
-
-四个 `.c` 是**移植模板**，不是可直接使用的驱动：
-
-- 用 `CAN_DRIVER_MODE`、`UART_MODE_*`、`SPI_MODE_*` 等宏区分轮询 / 中断 / RTOS 三种形态；
-- 平台相关步骤（`twai_driver_install`、`HAL_CAN_Init`、`xQueueSendFromISR` 等）写在注释里，
-  移植时按注释替换为实际调用；
-- 函数体目前是空桩（`return 0`），只保证结构完整、可编译。
+`i2c_port_driver_t` 定义的是事务层；GPIO 位带模拟 I2C 属于 `swi2c` 模块内部实现，由它包装成
+`i2c_transport_t`。当前也有模块直接使用 `i2c_transport_t`（如 EEPROM、BQ40Z80），不要把两种
+I2C 抽象混为同一种接口。
 
 ## 典型用法
 
-三步，类型始终来自本目录：
+1. 模块 port 实现共享接口，并提供自己的 getter：
 
 ```c
-/* 1. 模块 port 实现接口并提供 getter */
 /* modules/eeprom/port/esp32_eeprom_port.c */
-#include "spi_port.h"
+const spi_port_driver_t *eeprom_port_get_spi(void);
+```
 
-static const spi_port_driver_t driver =
+2. Core 在初始化时从 config 或 port getter 取得接口，不直接访问平台 SDK。
+3. 应用/组装层取得对应的 transport/driver（通常通过模块 port 的 getter），在 config 中传入：
+
+```c
+const spi_port_driver_t *spi = eeprom_port_get_spi();
+
+eeprom_config_t config =
 {
-    .init          = esp32_spi_init,
-    .deinit        = esp32_spi_deinit,
-    .cs_set        = esp32_spi_cs_set,
-    .spi_write     = esp32_spi_write,
-    .spi_read      = esp32_spi_read,
-    .spi_transceive = esp32_spi_transceive,
-    .delay_us      = esp32_delay_us,
-    .delay_ms      = esp32_delay_ms,
+    .type        = EEPROM_TYPE_SPI,
+    .device_addr = 0,
+    .page_size   = 256,
+    .memory_size = 4096,
+    .addr_bytes  = 2,
+    .transport   = spi,
+    .wp_set      = NULL,
+    .delay_ms    = app_delay_ms,    /* 由应用提供，不能为 NULL */
 };
 
-const spi_port_driver_t *eeprom_port_get_driver(void) { return &driver; }
-
-/* 2. 模块 core 从 config 取传输接口 */
-int eeprom_init(const eeprom_config_t *config);
-
-/* 3. 应用层把 port 指针放进 config */
-eeprom_config_t config = {
-    .type      = EEPROM_TYPE_SPI,
-    .transport = eeprom_port_get_driver(),
-    /* 其余字段按器件填写 */
-};
 eeprom_init(&config);
 ```
 
+这个例子里 `config` 的字段和 lifetime 以 `eeprom.h` 为准；transport 自身的初始化由调用方负责。
+其他模块的 config 结构不同，以各自公共头为准。
+
 ## 使用注意
 
-1. **不要重复定义同名结构体。** 在模块自己的 port 头里再写一份 `typedef struct { ... } can_port_driver_t;`
-   在 C 里是两个不同类型，任何同时 include 两者的 `.c` 都会编译报错。需要类型时直接
-   include 本目录对应的 `*_port.h`。
-2. **不要借道其他模块的头文件拿类型。** 例如为了 `can_port_driver_t` 去 include 某个上层模块的
-   port 头，会形成"类型定义藏在别人的实现里"的隐式依赖，编译顺序一变就断。
-3. **getter 只有声明。** 本目录不提供实现，项目里必须有一处真正的 `xxx_port_get_driver()`，
-   否则链接期报 undefined reference。
-4. **目录名含空格。** 作为 include 路径使用时必须加引号；CMake 中作为字符串变量传递即可，
-   不要手工拼接进命令行。
+1. **不要重复定义同名结构体。** 在模块自己的 port 头里再定义一份 `can_port_driver_t` 或
+   `spi_port_driver_t`，在 C 中是不同类型；同时 include 两者的 `.c` 会冲突。
+2. **不要借道其他模块的头文件拿类型。** 需要 `spi_port_driver_t` 就包含 `spi_port.h`，不要
+   为了省 include 去包含某个上层模块的 port 头。
+3. **头文件声明与实现分离。** 本目录的 `.c` 只是模板，不参与 demo 构建；真正项目必须提供
+   唯一的 getter 实现并链接进来。
+4. **目录名含空格。** 作为 include 路径时必须按字符串处理；CMake 中不要手工把路径拼进命令。
+5. **区分“共享接口”和“专用接口”。** 不要仅仅为了统一外形，把 `key`、`fault_log`、
+   `canif` 等具有专用能力的接口硬塞进这里的通用表。

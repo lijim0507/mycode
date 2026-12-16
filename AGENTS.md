@@ -1,201 +1,188 @@
-# 项目背景
+# AGENTS.md
 
-**这是一个个人嵌入式代码库项目，并非一个可以实际编译运行的工程。**
+本文件是 AI 在本仓库工作的入口，规定“当前仓库是什么、边界在哪里、应该怎么改”。详细的架构
+模式见 [MODULE_DESIGN.md](MODULE_DESIGN.md)，编码和注释规范见
+[CODING_STYLE.md](CODING_STYLE.md)，模块清单和 demo 用法见 [README.md](README.md)。
 
-本项目的目的是存储和积累各类嵌入式驱动模块代码，方便后续在实际项目开发中，根据硬件需求直接复用对应的驱动代码。项目的组织形式基于 ESP-IDF (ESP32) 框架下的 FreeRTOS。
+## 1. 先读什么
 
-## 项目结构
+开始任务前至少阅读本文件；改代码前还要阅读目标文件的公共头、实现和对应 port 文件。非平凡
+改动再按需阅读：
 
-```
-modules/
-├── at/                     # AT 指令 (SIM800/4G 蜂窝模组 UART)
-├── ble/                    # BLE 蓝牙 (NimBLE GATT 外设)
-├── bq40z80/                # BQ40Z80 电池电量计 (SMBus over I2C)
-├── canif/                  # CAN 接口层 (唯一持有 CAN 控制器, PDU 路由/发送确认/bus-off 恢复)
-├── can_diag/               # 汽车诊断协议栈
-│   ├── isotp/              #   ISO 15765-2 传输层 (CAN 上的 ISO-TP)
-│   └── uds/                #   ISO 14229 应用层 (UDS 诊断服务, 基于 ISO-TP)
-├── eeprom/                 # EEPROM (I2C 24Cxx, 基于 i2c_transport_t)
-├── foc/                    # FOC 数学库 (Clarke/Park 坐标变换)
-├── imu/                    # IMU 惯性测量 (ICM-42688-P, SPI)
-├── key/                    # 按键检测 (单击/双击/长按, 多平台移植)
-├── log-lib/                # 日志库 (printf/分级/缓冲/回调)
-├── mqtt/                   # MQTT 客户端 (SIM800 蜂窝, 待完善)
-├── odrive_can/             # ODrive 电机控制 CAN 协议 (轴状态/位置/速度/转矩)
-├── swi2c/                  # 软件 I2C (GPIO 模拟, 提供 i2c_transport_t)
-├── uart/                   # 通用帧解析器 (待完善)
-├── udisk/                  # USB Host 优盘存储 (FatFS 数据记录)
-├── utility/                # 通用工具函数 (数值钳位、类型转换)
-├── ws2812/                 # WS2812 可寻址 RGB LED 灯带
-├── main.h                  # RTOS 信号量/队列统一接口 (参考代码)
-└── main.c                  # FreeRTOS CPU 监控 + service-table 模式参考
-```
+- 架构或接口怎么设计：`MODULE_DESIGN.md`；
+- 命名、文件结构、注释和格式：`CODING_STYLE.md`；
+- 接入 ESP32 demo：`demo/esp32s3_demo/README.md` 和目标 `common/manifests/*.cmake`；
+- 接入 STM32 demo：`demo/stm32f1_demo/README.md`。
 
-每个模块内部遵循 `include/` — `core/` — `port/` 的三层结构（详见下方 "代码架构风格" 章节）。
+判断“当前是什么”时，按以下依据：
 
-## 代码架构风格
+1. 用户本轮明确要求；
+2. 当前代码、公共头、demo 的 CMake/manifest（实现现状）；
+3. 本文件的工作规则；
+4. `MODULE_DESIGN.md`、`CODING_STYLE.md`；
+5. 模块 README、demo 集成教程；
+6. `docs/superpowers/` 和 `reference/` 仅作历史或第三方参考，不是现行规范。
 
-本项目的模块采用**分层架构**，每个模块目录内按职责拆分为以下层级：
+如果规则文档和代码现状不一致，不要猜：以当前公共头和实际目录确认现状，在回复中指出差异。
+不要为了“符合旧文档”而擅自重构无关代码，也不要把历史设计当成当前接口。
 
-```
-module_name/
-├── include/           # 公共头文件（对外 API 声明）
-├── core/              # 核心逻辑层（硬件无关，可跨平台复用）
-└── port/              # 平台移植层（硬件相关实现，每个平台一个文件）
-```
+## 2. 当前仓库事实
 
-### 分层职责
+- **`modules/` 是模块库，不是完整固件。** 模块可以被复制到实际工程；不要把 `modules/`
+  当成一个工程整体编译，也不要假设所有模块能同时链接。
+- **两个 demo 是构建入口。** `demo/esp32s3_demo` 是 ESP-IDF 5.x 工程，当前可构建；
+  `demo/stm32f1_demo` 是 Keil MDK 的 F1 裸机工程，当前只接入了 `utility`。ESP32 demo
+  实际编译哪些模块，以 `demo/esp32s3_demo/main/CMakeLists.txt` 的 `DEMO_MODULES` 和
+  `common/manifests/` 为准。
+- **没有自动化测试。** 验证依赖 demo 构建、静态检查和用户上板确认；不要声称未运行的构建
+  或未执行过的测试已经通过。
+- **BLE 和 Web OTA 在 demo 内。** 它们分别位于 `demo/esp32s3_demo/main/ble/` 和
+  `main/web_ota/`；仓库没有 `modules/ble/`、`modules/ble_log/`。不要把 demo 功能层当成
+  模块，也不要因为旧文档提到它们就恢复这些目录。
+- **模块完整度不同。** `mqtt` 和 `uart` 仍是未完成代码；`modules/port demo/` 主要是接口
+  类型和移植模板，其中 `.c` 是空桩，不参与构建。模块清单和平台 port 现状以 `README.md`
+  的模块表及实际 `port/` 文件为准。
+- **`modules/main.c`、`modules/main.h` 不是模块。** 它们是 service-table / RTOS 接口的
+  参考代码，不参与构建。
+- **`reference/` 是只读参考资料。** 不要修改、迁移或把它们接入构建，除非用户明确要求。
+- **`docs/superpowers/` 是历史资料。** 其中的方案可能已被后续提交推翻，不能直接当作当前
+  架构规范。
+- `build/` 是生成目录；不要修改，也不要把构建产物纳入实现。
 
-| 层级 | 目录 | 职责 |
-|------|------|------|
-| API 层 | `include/` | 模块类型定义、对外函数声明、公共宏 |
-| Core 层 | `core/` | 核心算法、数据处理、状态管理，不依赖具体硬件 |
-| Port 层 | `port/` | 硬件抽象接口定义 + 各平台的具体实现 |
+## 3. 工作边界
 
-### 硬件抽象接口模式
+- 一次只处理一个模块或一个明确目标；跨模块修改必须是任务本身需要，或用户明确要求。
+- 修改前先读文件；针对代码优先做小范围、可审阅的修改。整文件重写只用于用户明确要求
+  重写，或文件本身必须整体替换的场景。
+- 保留现有公共 API 和可调用行为。若确实需要破坏性修改，先说明影响范围并让用户确认；同时
+  更新所有调用点、demo 接入和文档。
+- 不顺手重构、批量重命名、回填无关注释或格式化旧代码。旧文件保留其局部风格，新代码遵守
+  `CODING_STYLE.md`。
+- 不引入外部依赖。模块新增代码只依赖 C 标准库、本仓库已使用的 ESP-IDF/FreeRTOS 头文件或
+  对应平台的 HAL 头文件。不得为了省事引入未要求的第三方库。
+- 不擅自提交、推送、改分支或改写历史。只做用户要求的修改；不要修改 `reference/`、
+  `build/`、第三方源码和历史设计文档。
+- 用户要求修改文档、整理目录或重写文件时，按用户范围执行；这条优先于“默认优先小改”。
 
-1. 在 `port/xxx_port.h` 中定义函数指针结构体作为硬件抽象接口
-2. 每个 `port/xxx_platform.c` 实现该接口的所有函数
-3. 提供一个 `xxx_port_get_driver()` 函数，返回填充好的驱动实例指针
-4. Core 层在 `xxx_init()` 内部调用 `xxx_port_get_driver()` 获取驱动实例，调用方不感知硬件细节
-5. 模块状态使用 `g_` 前缀的静态全局变量在 core 层统一管理
+## 4. 架构底线
 
-### Port 层 init 函数自封装规则
+- 模块通常按 `include/`（公共 API 和类型）、`core/`（硬件无关逻辑）、`port/`（平台实现）
+  分层。`core/` 不得包含平台 SDK 头文件或直接操作 GPIO、SPI、I2C、CAN、UART、RMT 等外设；
+  硬件差异留在 `port/`。
+- 模块公共头是调用方契约。应用依赖公共 API，不应包含 `core/` 的内部头。`port/` 是否对
+  调用方可见由注入方式决定：编译期 getter 模式由 core 在 `init()` 中获取 driver，应用不
+  接触 port；运行时 config 注入模式由应用/组装层取得接口并传入 config（例如 `canif_demo`
+  显式传入 CanIf port，EEPROM 传入 SPI/I2C transport）。后一种情况需要包含对应接口头或
+  调用该模块的 getter，这是受控的组装依赖，不能变成绕过注入接口直接写平台 SDK。
+- 硬件参数（引脚、外设实例、波特率、总线号、HAL handle 等）放在具体 port 的 `.c` 文件中，
+  用文件顶部 `#ifndef ... #define ...` 宏给出默认值，允许编译选项覆盖。**port 的 init 接口
+  不得把硬件配置作为参数从调用方传入。**
+- 多实例端口接口可以使用 `int (*init)(void *ctx)`；`ctx` 是该实例的上下文，不能理解为
+  接收引脚号或外设配置。单实例常见形式仍是 `int (*init)(void)`。Core 的 `xxx_init()` 可以
+  接收模块级/逻辑级配置，也可以完全无参数；以公共头为准。
+- 硬件能力通常通过函数指针驱动表 + `xxx_port_get_driver()` 提供；需要运行时替换传输方式
+  或注入外部能力时，可以把驱动/传输接口放进 config 或 init 配置（如 EEPROM 的 transport、
+  日志驱动、ISO-TP 的发送回调）。不要为了“统一”强行改造已有模块的注入方式。
+- 单实例模块使用模块级状态（静态全局变量带 `g_` 前缀）；多实例模块使用调用方分配的 handle
+  或模块定义的句柄。共享状态必须在公共头写清线程模型、生命周期和并发约束。
+- 模块默认不创建任务。需要周期推进的模块提供 `poll`、`process`、`scan` 等非阻塞入口，由
+  应用在主循环或自己的 RTOS 任务中调用。初始化只建立状态和硬件，不在模块内部偷偷起任务，
+  除非公共 API 明确说明。
+- 回调可能来自配置表（如 key）或独立注册函数（如 ISO-TP 接收回调），以模块公共头为准。
+  回调运行上下文必须写在公共头中；回调内不阻塞、不长时间占用中断上下文。
+- 当前 CAN 组合关系：UDS/ISO-TP 这条链路以 `canif` 作为 CAN 控制器入口；ISO-TP 通过发送
+  回调发送；UDS 在应用层先配置 ISO-TP，再初始化自己的 ISO-TP handle；CAN 接收由 CanIf 的
+  Rx PDU 回调送入 UDS/ISO-TP。**但 `odrive_can` 目前仍通过自己的 `can_port_driver_t` 和
+  TWAI port 初始化控制器，尚未接入 CanIf。** 两者不能同时初始化同一个 TWAI 控制器。新增
+  CAN 上层协议优先复用 CanIf 或有意识地与它共用控制器；迁移 ODrive 是独立任务，不要顺手做。
+  不要让上层模块重复初始化控制器，也不要把 CanIf 的控制器初始化搬进 UDS。
+- 模块间共享的公共总线接口类型在 `modules/port demo/` 汇总（当前被部分模块使用），但
+  `canif` 有自己的 `canif_port_t`，其他模块也有专用 port 接口。新接口先查已有头文件，不要
+  复制同名类型；确有专用需求时用模块前缀定义并在 port 头中声明。
 
-Port 层的 `init` 函数**不得接受硬件配置参数**（如 `void *config`/引脚号/外设句柄等），所有硬件相关参数必须在 `port/xxx_platform.c` 文件内部通过宏定义（`#define`）或静态变量自行配置：
+## 5. 构建与验证
 
-1. **init 函数签名为 `int (*init)(void)`**（无 config 形参），硬件参数通过文件顶部 `#ifndef` 宏定义指定默认值，允许用户在编译选项中覆盖
-2. **Core 层的 `xxx_init()` 才保留 config 参数**（如有模块级配置需求），但该参数仅传递模块级/逻辑层配置，不传递底层硬件参数
-3. 外部调用者（如 main.c、上层模块）不应也不需要知道 port 层的硬件细节
+ESP32 demo：
 
-示例对比：
-- **正确**（port init 自封装）：
-  ```c
-  // port/stm32_isotp_port.c
-  #ifndef ISOTP_STM32_TWAI_TX_GPIO
-  #define ISOTP_STM32_TWAI_TX_GPIO   GPIO_NUM_21
-  #endif
-  static int esp32_isotp_init(void) { /* 内部使用宏定义的引脚 */ }
-
-  static const isotp_port_driver_t driver = {
-      .init = esp32_isotp_init,  // 无 config 参数
-      ...
-  };
-  ```
-- **错误**（init 暴露硬件配置）：
-  ```c
-  // port/esp32_isotp_port.c
-  static int esp32_isotp_init(void *config)  // 不允许
-  {
-      isotp_esp32_cfg_t *cfg = (isotp_esp32_cfg_t *)config;
-      // 从外部传入 TX/RX 引脚...
-  }
-  ```
-
-### 模块内文件拆分
-
-当模块功能较多时，按职责拆分 core 层文件：
-- `xxx.c` — 核心初始化、数据管理与数据流控制
-- `xxx_effect.c` / `xxx_algo.c` — 算法/效果逻辑
-- `xxx_color.c` / `xxx_util.c` — 工具/辅助函数
-
-## 编码规范
-
-### 文件结构模板
-所有 .c/.h 文件遵循统一的 section 分区风格：
-```
-/****************************************************************************/
-/*								Includes									*/
-/****************************************************************************/
-... (标准库 -> FreeRTOS -> 项目头文件)
-/****************************************************************************/
-/*								Macros										*/
-/****************************************************************************/
-...
-/****************************************************************************/
-/*                              Typedefs                                    */
-/****************************************************************************/
-...
-/****************************************************************************/
-/*						Prototypes Of Local Functions						*/
-/****************************************************************************/
-...
-/****************************************************************************/
-/*							Global Variables								*/
-/****************************************************************************/
-...
-/****************************************************************************/
-/*							Exported Functions    						    */
-/****************************************************************************/
-...
-/****************************************************************************/
-/*							Static Functions    						    */
-/****************************************************************************/
-...
-/****************************************************************************/
-/*								EOF											*/
-/****************************************************************************/
+```powershell
+$env:IDF_PATH = "C:\path\to\esp-idf"
+.\demo.ps1 -Demo esp32s3_demo -Action build
+.\demo.ps1 -Demo esp32s3_demo -Action flash-monitor -Port COM5
 ```
 
-### 头文件保护
-使用 `#ifndef __FILENAME_H_` / `#define __FILENAME_H_` 格式，不使用 `#pragma once`。
+STM32F1 demo（需要 Keil）：
 
-### 命名约定
-| 类别 | 风格 | 示例 |
-|------|------|------|
-| 结构体/枚举类型 | `snake_case_t` | `sim_t`, `network_type_t` |
-| 模块级复合类型 | `pascal_case_t` | `sim800_t` |
-| 枚举值 | `UPPER_CASE` + 模块前缀 | `NETWORK_TYPE_SIM`, `ISOTP_SEND_STATUS_IDLE` |
-| 函数名 | `snake_case` + 模块前缀 | `eeprom_read_bytes()`, `ws2812_set_pixel()` |
-| 宏常量 | `UPPER_CASE` | `MOTOR_LEFT_NODE_ID` |
-
-### 括号风格
-- **所有 `{}` 必须独占一行（Allman 风格）**，不得与 `if`/`for`/`while`/`struct` 等语句同行
-- 正确示例：
-  ```c
-  if (condition)
-  {
-      do_something();
-  }
-  ```
-- 错误示例：
-  ```c
-  if (condition) {
-      do_something();
-  }
-  ```
-
-### 类型定义
-- 所有 struct/enum 必须 typedef 为 `_t` 后缀类型
-- 优先使用 `uint8_t`/`uint16_t`/`int32_t` 等固定宽度类型
-- 结构体成员命名目前存在不统一（部分 camelCase），新增代码应使用 `snake_case`
-
-### 函数注释规范
-所有函数（包括 static 函数和导出函数）必须使用 Doxygen 风格注释，格式如下：
-```c
-/**
- * @brief 函数简要描述
- *
- * @param param1 参数1描述
- * @param param2 参数2描述
- * @return 返回值描述（无返回值时省略）
- */
+```powershell
+.\demo\stm32f1_demo\build.ps1 -Action build
 ```
-- `@brief` 必须写明函数职责
-- 每个参数必须有 `@param` 说明
-- 有返回值的函数必须有 `@return` 说明，包括具体的返回码含义
-- 无返回值的函数（void）不写 `@return`
 
-## AI 助手约束规则
+规则：
 
-### 核心原则
-1. **本项目不可编译运行** — 每个模块是独立的驱动代码片段，不要尝试编译、链接或运行
-2. **不要添加不必要的注释** — 只在用户明确要求时才写注释
-3. **不要创建 README 或其他文档** — 除非用户明确要求
-4. **不要引入外部依赖** — 新增代码只依赖标准 C 库和 ESP-IDF/FreeRTOS 头文件
+- 当前环境没有 `IDF_PATH`、IDF 或 Keil 时，不能把工具链缺失当成代码错误；如果无法验证，
+  在结果中明确说明未构建/未上板。
+- 只有被 demo 选中的模块才参与编译。改了一个未接入 demo 的模块，不要默认它已通过编译验证。
+- 不要为了“验证一下”擅自把新模块加入 ESP32 demo 的 `DEMO_MODULES`，也不要修改 demo 的硬件
+  配置来拟合本机板卡；需要接入时按 demo 接入教程说明步骤，或请用户确认。
+- 修改 `DEMO_MODULES`、manifest、`PRIV_REQUIRES` 或编译宏后，ESP-IDF 需要重新 configure。
+- 构建 demo 可以用于验证已接入模块；不要在未获用户明确要求时执行烧录、擦除 Flash、
+  `fullclean`、修改设备或破坏性操作。
+- 任何运行结果、编译结果和未验证项都要如实报告，不能把静态检查冒充构建通过。
 
-### 代码修改规则
-1. **遵循现有风格** — 修改文件前先阅读文件内容，保持与已有代码风格一致
-2. **优先编辑而非重写** — 使用精确的字符串替换，不要重写整个文件
-3. **结构体/枚举必须 typedef** — 新增类型必须有 `_t` 后缀
-4. **不要修改其他模块** — 每次只修改用户指定的模块，不要跨模块重构
+## 6. 代码和注释红线
+
+- 对话、文档、代码注释用中文；标识符、宏、类型名按 `CODING_STYLE.md` 的英文命名规则。
+- 新代码使用 Allman 风格（`{`、`}` 独占一行）；类型 typedef 为 `_t`；头文件用
+  `#ifndef __FILENAME_H_` / `#define __FILENAME_H_`，不用 `#pragma once`；新 `.c/.h` 使用
+  `Includes / Macros / Typedefs / Prototypes Of Local Functions / Global Variables /
+  Exported Functions / Static Functions / EOF` 分区。
+- 新增或修改的函数（包括 static 函数）必须在定义前写 Doxygen 注释；公共头中的对外 API
+  必须有完整的 `@brief`、每个参数的 `@param`、非 void 返回值的 `@return` 及错误码含义。
+  已有函数没有注释时，不因无关任务回填。
+- 在 `if` / `else if` / `else` / `switch` 分支、状态机、协议解析、错误处理、超时重试、
+  边界判断和循环中的 `break` / `continue` / 提前 `return` 处，必须写简洁注释说明条件、
+  原因或结果；参与分支或跨分支使用的变量说明含义、单位或范围。注释不要复述代码。
+  “减少注释”不等于省略规范要求的 Doxygen 和分支说明。
+- 遵循目标文件已有局部风格；不要为统一空格、section 拼写或旧命名而重排无关行。
+- 公共 API 变更时同步更新公共头注释、实现、所有调用点、demo/manifest，以及仍描述该接口的
+  当前文档；不要只改 `.c` 而把旧签名留在文档里。
+
+## 7. ESP32 demo 接入规则
+
+- 模块接入走 `demo/esp32s3_demo/common/manifests/<模块名>.cmake`，不是每个模块自己加
+  `CMakeLists.txt`；不要在 `common/demo_modules.cmake` 中写死单个模块。
+- 清单通常只列该模块的 `core/` 和当前平台 `port/` 源文件、`include/`、`port/` 头文件目录和
+  仓库内模块依赖。模块根目录的集成示例不要默认列入。
+- 顶层模块名写 `main/CMakeLists.txt` 的 `DEMO_MODULES`；仓库内依赖写清单的
+  `DEMO_MODULE_DEPENDS`；ESP-IDF 组件依赖写 `idf_component_register` 的 `PRIV_REQUIRES`，
+  两类依赖不要混淆。
+- 路径优先用 `${DEMO_MODULE_ROOT}` 拼绝对路径；模块清单完整列出自己的源文件，不要依赖
+  glob。
+- `port demo/` 目录名带空格，作为 CMake 列表元素时必须按字符串处理。它当前只提供头文件
+  和空桩，不要把它 `.c` 加入 `DEMO_MODULE_FILES`。
+- BLE 和 Web OTA 是 demo 功能层，源文件在 `main/CMakeLists.txt` 中显式维护；不要把它们
+  改造成模块清单，除非用户明确要求重构。
+
+## 8. 文档维护
+
+文档必须随代码一起维护，尤其是用户最容易遇到的“结构已经变了、说明还停在旧版本”的问题。
+
+- 增删顶层模块、修改模块用途/平台 port、调整构建入口或 demo 状态时，更新 `README.md` 的
+  模块表和目录说明。
+- 修改工作流程、当前仓库事实或 agent 边界时，更新本文件；不要把 `MODULE_DESIGN.md`、
+  `CODING_STYLE.md` 的内容整段复制进来，保持“一处定义、其他文档引用”。
+- 修改分层、注入方式、初始化/实例模型或跨模块依赖时，更新 `MODULE_DESIGN.md`。
+- 修改命名、文件结构、Doxygen、注释或格式规则时，更新 `CODING_STYLE.md`。
+- 修改 demo 的 manifest/CMake/接入流程时，更新对应 demo 的 `README.md`。
+- 修改模块公共 API 或协议行为时，更新模块头文件注释、模块 README/协议文档（若存在）。
+- `docs/superpowers/` 不作为规范文档修改；它们是历史记录。`reference/` 和第三方来源的
+  README 不改。不要为临时任务新建顶层说明文档，除非用户明确要求。
+
+## 9. 完成前检查
+
+1. 只改了用户要求的模块/文档，没有混入无关重命名或重构。
+2. 公共 API、实现、port、demo 接入和文档之间没有遗留旧签名或旧名称。
+3. 新增/修改函数有符合 `CODING_STYLE.md` 的 Doxygen；关键分支有说明。
+4. 架构边界没有被破坏：core 不直接碰平台硬件，port 不接收硬件配置，模块不擅自创建任务。
+5. 能构建的 demo 已按环境实际构建；未构建、未烧录、未验证的部分在结果中明确说明。
+6. 文档结构和事实与实际目录一致，未把 `ble`、`web_ota`、`port demo` 等 demo/接口内容
+   误写成普通模块。

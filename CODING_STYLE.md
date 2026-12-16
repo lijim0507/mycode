@@ -1,31 +1,21 @@
 # CODING_STYLE
 
+本文件规定当前仓库的 C 代码风格，适用于新增和修改的代码。架构分层和模块组合见
+[MODULE_DESIGN.md](MODULE_DESIGN.md)，工作边界见 [AGENTS.md](AGENTS.md)。旧模块中保留的
+历史风格不要求为了本文件做全文件改写。
+
 ## 1. 总体原则
 
-本项目新增代码统一使用 C 语言常见的 `snake_case` 风格。
+- 所有对话、文档、代码注释使用中文；代码标识符、类型名、宏保持英文命名。
+- 标识符优先表达“所属模块 + 对象/功能 + 动作/属性”，避免过短、过泛、难以迁移的名字。
+- 优先使用固定宽度整数类型（`uint8_t`、`uint16_t`、`uint32_t`、`int32_t` 等）和项目已有
+  类型。
+- 新增代码只依赖 C 标准库、仓库已经使用的 ESP-IDF/FreeRTOS 头文件或对应平台的 HAL 头文件。
+- 可读性优先于“省行数”。注释、参数校验和错误码说明属于代码的一部分，不是额外负担。
 
-命名应优先表达所属模块、对象含义和动作含义，避免过短、过泛、难以迁移的名称。
+## 2. 文件结构
 
-推荐命名顺序：
-
-```text
-模块前缀 + 对象/功能 + 动作/属性
-```
-
-示例：
-
-```c
-eeprom_read_bytes()
-ws281x_set_pixel()
-isotp_port_get_driver()
-key_filter_process()
-```
-
-## 2. 文件注释框架
-
-新增 `.c` / `.h` 文件使用统一 section 注释框架。
-
-`.c` 文件推荐顺序：
+新增 `.c` 文件使用以下分区，顺序固定：
 
 ```c
 /****************************************************************************/
@@ -61,11 +51,11 @@ key_filter_process()
 /****************************************************************************/
 ```
 
-`.h` 文件推荐顺序：
+新增 `.h` 文件使用：
 
 ```c
-#ifndef __XXX_H_
-#define __XXX_H_
+#ifndef __MODULE_NAME_H_
+#define __MODULE_NAME_H_
 
 /****************************************************************************/
 /*                              Includes                                    */
@@ -101,339 +91,93 @@ extern "C" {
 /****************************************************************************/
 ```
 
-头文件或源文件没有对应内容时，可以保留空 section，也可以按当前文件已有风格省略。
+细节：
 
-编辑旧文件时优先保持局部一致，不为了修正 section 拼写或对齐问题而全文件重排。
+- 没有内容的 section 可以保留空标题，也可以按所在文件现有习惯省略；同一文件内保持一致。
+- 全局变量分区可以根据模块语义命名为“运行时状态”等，但导出的函数和 static 函数仍应分区。
+- 导出的函数放在 static 函数之前；local prototype 放在使用之前。
+- `Includes` 中的顺序通常为：标准 C 头文件 -> FreeRTOS/平台 SDK 头文件（仅 port 和
+  demo）-> 项目头文件。
+- public header 尽量只包含声明所需的头文件，不把内部实现头暴露给调用方。历史模块通过
+  public header 间接包含 port 头的情况保留原样，新设计尽量使用前向声明或把 port 类型放到
+  `port/` 头中。
+- 新增 `.c`/`.h` 使用 4 个空格缩进，不混入 tab；旧文件不因缩进或 section 对齐问题做无关
+  重排。
 
-## 3. 文件命名
+### 文件命名
 
-文件名使用小写字母 + 下划线。
+文件名使用小写字母和下划线。模块目录、文件名、函数前缀尽量保持一致。
 
-| 文件类型      | 命名规则               | 示例                   |
-| ------------- | ---------------------- | ---------------------- |
-| public header | `模块名.h`           | `eeprom.h`           |
-| core source   | `模块名.c`           | `eeprom.c`           |
-| core 子功能   | `模块名_功能.c`      | `ws281x_effect.c`    |
-| port header   | `模块名_port.h`      | `isotp_port.h`       |
-| platform port | `平台_模块名_port.c` | `esp32_isotp_port.c` |
+| 文件类型 | 规则 | 示例 |
+| --- | --- | --- |
+| public header | `模块名.h` | `eeprom.h` |
+| core source | `模块名.c` | `eeprom.c` |
+| core 子功能 | `模块名_功能.c` | `ws2812_effect.c` |
+| port header | `模块名_port.h` | `imu_port.h` |
+| platform port | `平台_模块名_port.c` | `esp32_imu_port.c` |
 
-模块目录、文件名、函数前缀尽量保持一致。历史模块已有命名不统一时，新增文件优先跟随该模块当前主命名。
+历史模块已有命名不统一时，新文件优先跟随该模块现主命名；不要顺手重命名旧文件。
 
-## 4. 函数命名
+### 头文件保护与 C++ 兼容
 
-函数使用 `snake_case`，并带模块前缀。
+- 头文件保护使用 `#ifndef __FILENAME_H_` / `#define __FILENAME_H_`，不使用 `#pragma once`。
+  这里的 `__..._H_` 是本仓库的既有约定。
+- 可能被 C++ 包含的 public header 和 port header 提供 `extern "C"` 包裹；新增头文件默认
+  加上。
+- public header 不定义可变全局状态。确需导出变量时，在头文件写 `extern`，在 `.c` 中定义，
+  并说明生命周期和线程模型。
 
-格式：
+## 3. 命名
+
+### 函数
+
+函数使用 `snake_case`，并带模块前缀：
+
+```c
+eeprom_init(void)
+eeprom_read_bytes(...)
+ws2812_set_pixel(...)
+key_scan(void)
+canif_port_get_driver(void)
+```
+
+两种常见形式都可使用，同一模块内保持一致：
 
 ```text
 module_action_object()
 module_object_action()
 ```
 
-两种格式都可用，但同一模块内应保持一致。
-
-示例：
+平台 port 内部的 static 函数带平台前缀：
 
 ```c
-eeprom_init()
-eeprom_deinit()
-eeprom_read_bytes()
-eeprom_write_bytes()
-
-ws281x_set_pixel()
-ws281x_set_all()
-ws281x_show_async()
-
-key_init()
-key_scan()
-key_manager_scan()
-```
-
-平台 port 内部 static 函数应带平台前缀：
-
-```c
-esp32_isotp_init()
-esp32_isotp_send()
+esp32_imu_init()
+esp32_w25q80_spi_read()
 stm32_udisk_mount()
-linux_key_read()
 ```
 
-回调函数建议使用 `_callback` 或 `_cb` 后缀，同一文件内保持统一：
+port 获取函数统一命名为 `xxx_port_get_driver()`。返回的不是完整驱动表，而是某类 transport
+或接口时，命名为 `xxx_port_get_i2c()`、`xxx_port_get_spi()` 等。编译期 getter 模式下由
+Core 在 `init()` 中调用；运行时 config 注入模式下由应用/组装层取得接口后传入 config。
+
+回调名称使用 `_callback` 或 `_cb` 后缀，同一文件内保持一致：
 
 ```c
-ble_access_callback()
-ble_register_cb()
-esp32_isotp_twai_rx_callback()
+key_callback_t key_cb
+canif_rx_handler_t rx_handler
+isotp_recv_cb_t recv_cb
 ```
 
-获取 port driver 的函数统一使用：
-
-```c
-xxx_port_get_driver()
-```
-
-如果返回的不是完整 driver，而是某类 transport，可使用：
-
-```c
-xxx_port_get_i2c()
-xxx_port_get_spi()
-```
-
-## 5. 变量命名
-
-变量使用 `snake_case`。
-
-示例：
-
-```c
-uint16_t remaining;
-uint16_t offset;
-uint16_t chunk;
-uint8_t  g_initialized;
-```
-
-局部变量应简洁但不能失去含义：
-
-```c
-ret
-len
-id
-index
-address
-timeout_ms
-```
-
-不推荐新增无意义缩写：
-
-```c
-tmp1
-data2
-foo
-bar
-```
-
-## 6. 全局与静态变量命名
-
-模块内部静态全局变量使用 `g_` 前缀。
-
-示例：
-
-```c
-static bool g_initialized;
-static eeprom_config_t g_config;
-static const ble_driver_t *g_driver;
-```
-
-静态上下文对象建议使用：
-
-```c
-g_ctx
-g_xxx_ctx
-```
-
-示例：
-
-```c
-static esp32_eeprom_spi_ctx_t g_spi_ctx;
-```
-
-除非确实需要对外暴露，不新增非 `static` 全局变量。
-
-## 7. 类型命名
-
-所有新增 `struct`、`enum`、函数指针类型都应 typedef，并使用 `_t` 后缀。
-
-结构体类型：
-
-```c
-typedef struct
-{
-    uint32_t id;
-    uint8_t  data[8];
-    uint8_t  dlc;
-} isotp_frame_t;
-```
-
-枚举类型：
-
-```c
-typedef enum
-{
-    EEPROM_TYPE_I2C = 0,
-    EEPROM_TYPE_SPI,
-} eeprom_type_t;
-```
-
-不透明句柄类型：
-
-```c
-typedef struct ws281x_dev *ws281x_handle_t;
-```
-
-前向声明类型：
-
-```c
-typedef struct i2c_transport i2c_transport_t;
-```
-
-## 8. 结构体成员命名
-
-新增结构体成员使用 `snake_case`。
-
-示例：
-
-```c
-typedef struct
-{
-    uint8_t  device_addr;
-    uint16_t page_size;
-    uint32_t memory_size;
-    uint8_t  addr_bytes;
-} eeprom_config_t;
-```
-
-函数指针成员使用动作名或动作 + 对象名：
-
-```c
-typedef struct
-{
-    int  (*init)(void);
-    int  (*send)(uint32_t id, const uint8_t *data, uint8_t len);
-    int  (*receive)(uint32_t *id, uint8_t *data, uint8_t *len);
-    int  (*deinit)(void);
-} isotp_port_driver_t;
-```
-
-历史代码中的 camelCase 成员可以保留，新增代码不继续扩散。
-
-## 9. 枚举值命名
-
-枚举值使用全大写下划线，并带模块前缀。
-
-格式：
-
-```text
-MODULE_CATEGORY_VALUE
-```
-
-示例：
-
-```c
-EEPROM_TYPE_I2C
-EEPROM_TYPE_SPI
-
-WS281X_COLOR_RED
-WS281X_COLOR_GREEN
-WS281X_COLOR_NUM
-
-ISOTP_SEND_STATUS_IDLE
-ISOTP_SEND_STATUS_WAIT_FC
-```
-
-状态机枚举建议包含状态类别：
-
-```c
-KEY_ST_IDLE
-KEY_ST_PRESSED
-KEY_ST_WAIT_RELEASE
-```
-
-数量或结束标记可使用 `_NUM`、`_MAX`、`_END`，同一枚举内保持一致。
-
-## 10. 宏命名
-
-宏使用全大写下划线。
-
-模块私有宏应带模块前缀：
-
-```c
-EEPROM_WRITE_CYCLE_MS
-EEPROM_SPI_WRITE_TIMEOUT_MS
-ISOTP_ESP32_RX_BUF_SIZE
-```
-
-平台配置宏建议包含模块名、平台名和硬件含义：
-
-```c
-ISOTP_ESP32_TWAI_TX_GPIO
-ISOTP_ESP32_TWAI_RX_GPIO
-```
-
-可被外部编译选项覆盖的宏使用：
-
-```c
-#ifndef ISOTP_ESP32_RX_BUF_SIZE
-#define ISOTP_ESP32_RX_BUF_SIZE     16
-#endif
-```
-
-布尔类宏可使用：
-
-```c
-XXX_ENABLE_YYY
-XXX_DISABLE_YYY
-XXX_HAS_YYY
-```
-
-## 11. 常量命名
-
-`static const` 常量使用 `snake_case` 或模块内既有风格。
-
-如果常量用于预处理、数组大小、条件编译，优先使用宏。
-
-如果常量需要类型检查，优先使用 `static const`：
-
-```c
-static const uint8_t g_default_addr = 0x50;
-```
-
-## 12. 参数命名
-
-函数参数使用 `snake_case`，名称应体现方向和含义。
-
-常用参数名：
-
-```c
-config
-driver
-handle
-address
-data
-size
-len
-timeout_ms
-channel
-index
-```
-
-输出参数可以使用明确名称，不强制 `out_` 前缀：
-
-```c
-uint8_t *data
-uint8_t *len
-float *alpha
-float *beta
-```
-
-当输入和输出容易混淆时，可以使用 `out_`：
-
-```c
-uint8_t *out_data
-uint16_t *out_len
-```
-
-## 13. 返回值命名
-
-局部返回值变量统一使用：
-
-```c
-ret
-rc
-```
-
-同一函数内不要混用太多返回变量名。
-
-推荐：
+### 变量和参数
+
+- 局部变量使用 `snake_case`。
+- 函数参数使用能表达方向和含义的名字，如 `config`、`driver`、`handle`、`address`、`data`、
+  `len`、`timeout_ms`、`index`、`channel`。
+- 输出参数可以使用 `out_` 前缀；不强制所有输出参数都加，输入输出容易混淆时必须区分。
+- 常见的简单局部名保留语义即可：`ret`、`rc`、`len`、`offset`、`address`、`timeout_ms`。
+- 不要新增 `tmp1`、`data2`、`foo`、`bar` 这类无意义名称。
+
+返回值局部变量在同一函数内统一使用 `ret` 或 `rc`，不要混用太多名字：
 
 ```c
 int ret;
@@ -445,89 +189,188 @@ if (ret != 0)
 }
 ```
 
-ESP-IDF 返回值可使用 `err` 或 `ret`，同一文件内保持一致。
+### 全局与静态变量
 
-## 14. 缩写规则
-
-常见嵌入式缩写可以直接使用：
-
-```text
-adc, dac, gpio, i2c, spi, uart, can, ble, imu, isotp, uds, pwm, dma, rmt
-```
-
-缩写在函数和变量中保持小写：
+模块内部静态全局变量使用 `g_` 前缀：
 
 ```c
-esp32_spi_transfer()
-eeprom_i2c_read_chunk()
-ws281x_hsv2rgb()
+static bool g_initialized;
+static eeprom_config_t g_config;
+static const spi_port_driver_t *g_spi;
 ```
 
-宏和枚举值中保持大写：
+静态上下文对象使用 `g_ctx` 或 `g_xxx_ctx`：
+
+```c
+static esp32_eeprom_spi_ctx_t g_spi_ctx;
+```
+
+除确需对外暴露的接口外，不新增非 `static` 全局变量。历史模块中的全局变量如果已经对外暴露，
+保持原状，不要借机改名。
+
+### 类型
+
+- 新增 `struct`、`enum`、函数指针类型都应 `typedef`，类型名使用 `_t` 后缀。
+- 结构体使用 `snake_case_t`，模块级复合类型可以使用模块名 + `_t`。同一模块内保持一致。
+- 枚举使用模块前缀；枚举值全大写、下划线分隔。
+- 不透明句柄使用“指向不完整结构体的指针”类型，例如：
+
+```c
+typedef struct icm42688 *icm42688_handle_t;
+```
+
+- 结构体成员使用 `snake_case`；历史代码里的 camelCase 成员保留，不在无关任务中改名。
+- 函数指针成员使用动作名或动作 + 对象名：
+
+```c
+typedef struct
+{
+    int (*init)(void);
+    int (*send)(uint32_t id, const uint8_t *data, uint8_t len);
+    int (*receive)(uint32_t *id, uint8_t *data, uint8_t *len);
+    int (*deinit)(void);
+} xxx_port_driver_t;
+```
+
+### 枚举值
+
+枚举值使用全大写下划线，并带模块前缀：
 
 ```c
 EEPROM_TYPE_I2C
-ISOTP_ESP32_TWAI_TX_GPIO
+EEPROM_TYPE_SPI
+WS2812_COLOR_RED
+ISOTP_SEND_STATUS_IDLE
+KEY_ST_IDLE
+CANIF_STATE_STOPPED
+```
+
+数量或结束标记可使用 `_COUNT`、`_NUM`、`_MAX`、`_END`，同一枚举内保持一致。状态机枚举建议
+体现状态类别。不要给枚举成员使用模块外难以理解的缩写。
+
+### 宏和常量
+
+- 宏使用全大写下划线，模块私有宏带模块前缀：
+
+```c
+EEPROM_WRITE_CYCLE_MS
+ISOTP_ESP32_RX_BUF_SIZE
+```
+
+- 平台配置宏包含模块名、平台名和硬件含义：
+
+```c
+W25Q80_ESP32_SPI_HOST
+W25Q80_STM32_CS_GPIO_PORT
+```
+
+- 允许编译选项覆盖的宏使用 `#ifndef` 给出默认值：
+
+```c
+#ifndef W25Q80_ESP32_CLK_SPEED
+#define W25Q80_ESP32_CLK_SPEED    40000000
+#endif
+```
+
+- 布尔类宏可使用 `XXX_ENABLE_YYY`、`XXX_DISABLE_YYY`、`XXX_HAS_YYY`。
+- 需要预处理器判断、数组大小或条件编译的常量优先用宏；需要类型检查的常量可以使用
+  `static const`，命名沿用模块风格。
+
+### 缩写和动词
+
+允许常见嵌入式缩写：`adc`、`dac`、`gpio`、`i2c`、`spi`、`uart`、`can`、`ble`、`imu`、
+`isotp`、`uds`、`pwm`、`dma`、`rmt`、`i2s`。在函数/变量中保持小写，在宏/枚举值中保持大写：
+
+```c
+ws2812_hsv2rgb(...)
+esp32_spi_transfer(...)
+ISOTP_ESP32_RX_BUF_SIZE
 ```
 
 不要新增项目外难以理解的个人缩写。
 
-## 15. 动词建议
+常用动词保持语义一致：
 
-常用动作命名保持一致：
+| 动作 | 用途 |
+| --- | --- |
+| `init` / `deinit` | 初始化 / 反初始化 |
+| `start` / `stop` | 启动 / 停止 |
+| `read` / `write` | 读 / 写 |
+| `send` / `receive` | 发送 / 接收 |
+| `set` / `get` | 设置 / 获取 |
+| `enable` / `disable` | 使能 / 关闭 |
+| `poll` / `process` | 非阻塞推进 / 处理一步逻辑 |
+| `scan` | 扫描 |
+| `parse` | 解析输入数据 |
+| `clear` / `reset` | 清空数据或状态 / 复位状态 |
 
-| 动作                     | 用途            |
-| ------------------------ | --------------- |
-| `init`                 | 初始化          |
-| `deinit`               | 反初始化        |
-| `start` / `stop`     | 启动 / 停止     |
-| `read` / `write`     | 读 / 写         |
-| `send` / `receive`   | 发送 / 接收     |
-| `set` / `get`        | 设置 / 获取     |
-| `enable` / `disable` | 使能 / 关闭     |
-| `open` / `close`     | 打开 / 关闭资源 |
-| `process`              | 处理一步逻辑    |
-| `parse`                | 解析输入数据    |
-| `poll`                 | 轮询            |
-| `scan`                 | 扫描            |
-| `clear`                | 清空数据或状态  |
-| `reset`                | 复位状态        |
+同一个模块内不要大量混用近义动词（例如同时用 `fetch`、`load`、`get` 表达同一动作）。
 
-避免同一模块中混用近义动词，例如同时大量使用 `fetch`、`load`、`get` 表达同一件事。
+## 4. 函数和接口约定
 
-## 16. 历史命名处理
+- 模块级 `init`/`deinit` 通常返回 `int`：`0` 成功、负值失败；具体错误码必须在公共头写明。
+  已有模块使用协议状态宏或 `0/1` 返回的，保持其原约定。
+- 初始化参数只承载模块级/逻辑级配置。引脚、外设实例、HAL handle 等硬件参数不得出现在
+  Core 的 `init` 参数或 port 的 init 参数中；多实例 port 的 `void *ctx` 是实例上下文，
+  不是硬件配置。
+- 新增函数应检查指针和范围；对 `NULL`、未初始化、长度非法、缓冲区不足等情况的返回值或
+  行为必须一致。
+- 公共头写清配置表、缓冲区、回调的有效期；只保存指针时标明“生命周期必须覆盖…”。回调在
+  哪个任务/中断上下文执行、数据指针何时失效也要写明。
+- 默认不创建任务；需要周期调用时提供 `poll`/`scan` 等非阻塞入口，由应用决定任务结构。
+  不要为了“方便”在 init 中偷偷建后台任务。
+- 异步事件可以使用独立注册函数，也可以随 config/表传入；两种方式都要携带 `user_data`
+  或等价的上下文，并说明取消注册、重复注册、未初始化时的行为。不要混用两套机制而不说明。
+- 模块内部对共享状态是否需要锁、是否能从 ISR 调用、是否只能由单一 poll owner 使用，必须
+  在公共头或 port 头说明，而不是让调用方从实现里猜。
 
-仓库中已有部分历史不一致命名，例如：
+## 5. 注释和文档
 
-- `ws281x` 与旧 `ws2812` 引用
-- 少量 camelCase 成员或局部变量
-- 部分 section 拼写遗留
-- 部分接口仍带旧式 `void *config`
+本仓库要求“有用的注释必须有”，不要求“每行都有注释”。规范要求的 Doxygen 注释和逻辑分支
+注释不是多余注释。
 
-处理原则：
+### 函数注释
 
-1. 新增代码遵守本文档。
-2. 修改旧代码时，优先保持模块局部一致。
-3. 不因命名规范做全仓库无关重命名。
-4. 需要破坏 API 的命名调整时，应由用户明确要求。
-
-## 17. 注释与逻辑分叉
-
-在逻辑分叉处需要添加相对简明的注释，并说明相关变量的作用。
-
-要求：
-
-- `if` / `else if` / `else` / `switch` 的每个分支：注释说明进入该分支的条件或该分支处理的情况，不要只复述代码。
-- 状态机、协议解析、错误处理、超时重试和边界判断：注释说明为什么这样处理，以及分支后的结果。
-- 循环中的 `break`、`continue` 和提前 `return`：注释说明触发原因。
-- 变量：对参与分支判断、保存中间状态或跨分支使用的变量，在声明处或首次使用前说明其含义、单位、有效范围或生命周期。
-- 注释保持简明，一到两行说明意图即可；显而易见的赋值不需要逐行注释。
-
-示例：
+新增或修改的函数（包括 static 函数）在定义前使用 Doxygen 注释。公共头中的对外 API 至少
+包含：
 
 ```c
-uint8_t frame_type = frame->data[0] >> 4;   /* 高 4 位：ISO-TP 帧类型 */
-uint16_t payload_len = frame->dlc - 1;      /* 去掉帧类型字节后的有效负载长度，单位：字节 */
+/**
+ * @brief  初始化按键模块
+ * @param  table 按键配置表，每个按键都要有一项
+ * @param  count 表项数量
+ * @return 0: 成功, -1: 配置表无效或 port 初始化失败
+ * @note   配置表只在 init 期间读取；回调在 key_scan() 上下文执行，不得阻塞
+ */
+int key_init(const key_cfg_t *table, uint32_t count);
+```
+
+规则：
+
+- `@brief` 说明职责，不写“函数名 + 一句话”的空话。
+- 每个参数都有 `@param`；无参数函数不写。
+- 非 `void` 返回函数必须有 `@return`，并说明错误码含义；无返回值函数不写 `@return`。
+- 生命周期、线程上下文、回调约束、缓冲区要求等使用 `@note`。
+- static 函数没有公共头时，函数定义前必须有完整 Doxygen。
+- 公共头已经写完整说明时，`.c` 中可以只保留 `@brief` 和实现相关 `@note`，也可以保留完整
+  注释；两处说明不得矛盾。不要为了“补齐注释”改动无关的历史函数。
+- 参数名、返回码或行为变化后，同步修改所有对应 Doxygen，不能只改代码。
+
+### 分支和状态说明
+
+在以下位置必须写简洁注释，说明条件、原因或分支结果，而不是复述代码：
+
+- `if` / `else if` / `else` / `switch` 的每个分支；
+- 状态机、协议解析、校验、错误处理和超时重试；
+- 循环中的 `break` / `continue` 和提前 `return`；
+- 边界判断、饱和/回绕保护、临界区。
+
+参与分支判断、保存中间状态或跨分支使用的变量，在声明处或首次使用前说明含义、单位、有效
+范围或生命周期。示例：
+
+```c
+uint8_t frame_type = frame->data[0] >> 4;      /* 高 4 位：ISO-TP 帧类型 */
+uint16_t payload_len = frame->dlc - 1;          /* 去掉帧类型字节后的有效负载长度，单位：字节 */
 
 switch (frame_type)
 {
@@ -546,3 +389,67 @@ switch (frame_type)
         break;
 }
 ```
+
+注释要求：
+
+- 用中文写，避免“增加判断”“处理数据”这类没有信息的描述。
+- 新文件优先使用 `/* ... */`；同一文件内保持一致。Doxygen 使用 `/** ... */`。
+- 注释保持一到两行说明意图即可；显而易见的赋值不逐行解释。
+- 发现注释与代码不一致时，要么修代码，要么修注释；不能保留矛盾的说明。
+
+## 6. 格式
+
+- 所有 `{`、`}` 独占一行（Allman 风格），不与 `if`/`for`/`while`/`switch`/`struct` 等
+  语句同行：
+
+```c
+if (condition)
+{
+    do_something();
+}
+```
+
+错误写法：
+
+```c
+if (condition) {
+    do_something();
+}
+```
+
+- 使用 4 个空格缩进；新增文件不混用 tab。
+- 运算符、逗号、分号等按项目现有文件风格书写；不要为了统一空格做全文件格式化。
+- 函数与函数之间保留空行；section 标题前后保持现有视觉分隔。
+- 生成的 section banner 保持列宽一致；修改 section 名称时不要改变整体格式。
+- 文件末尾保留换行。
+
+## 7. 返回值与错误处理
+
+- 新接口默认 `0` 成功、负值失败，并在头文件列出每个失败码的触发条件。
+- 协议模块可以使用状态枚举或专用返回宏；同一模块内统一，新模块优先用明确的枚举/宏而不是
+  满篇裸数字。
+- 参数错误、未初始化、资源忙、发送失败、超时、存储失败等错误要能被调用方区分，不要全部
+  合并成一个返回值。
+- 错误路径必须释放本函数获取的资源、保持模块状态可继续使用；重要失败不要静默吞掉。
+- 回调 API 如果无法返回错误，需说明错误如何上报（置状态、记录计数或由上层查询）。
+- 不改变已有模块的返回值约定来“统一风格”；需要时先取得用户确认并处理调用方。
+
+## 8. 历史代码和兼容
+
+当前仓库存在以下历史差异，修改时遵循“保留局部一致、不做无关迁移”：
+
+- 部分旧结构体成员使用 camelCase；新增成员使用 `snake_case`，不扩散新旧混用。
+- 早期模块的 section 标题对齐、拼写、缩进和函数注释完整度不一致；只在新文件或实际修改的
+  区域按本文件执行。
+- 早期模块的 init 重复调用行为、错误码体系、注入方式不完全一致；以各模块公共头为准，
+  不要按本文件猜测。
+- `ws2812` 是当前模块名；历史资料里的 `ws281x` 不是仓库现行路径，不要据此新建或重命名。
+- `canif` 和 `odrive_can` 目前都有 CAN 控制器初始化路径；不要因为风格统一而顺手改架构。
+- 历史文件中的非标准 port 类型、重复接口定义等问题是既有事实，不在本文件中作为新代码范例。
+
+修改旧文件时：
+
+1. 先读文件并匹配它当前的风格。
+2. 不为了修正空格、section 拼写、旧注释或旧命名而重排无关行。
+3. 不借修 bug 或写新功能的机会做批量重命名、接口破坏性调整或架构迁移。
+4. 需要统一风格或改公共 API 时，作为独立任务由用户确认。
