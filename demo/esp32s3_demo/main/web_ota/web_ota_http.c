@@ -315,14 +315,14 @@ static esp_err_t web_ota_http_upload_post(httpd_req_t *p_req)
     /* 单会话：上一包未结束时拒绝并发上传 */
     if (g_state == WEB_OTA_STATE_RECEIVING)
     {
-        return httpd_resp_send_err(p_req, HTTPD_409_CONFLICT, "another upload is in progress");
+        return httpd_resp_send_custom_err(p_req, "409 Conflict", "another upload is in progress");
     }
 
     /* 分区不可用或已被占用：不进入接收状态 */
     if (web_ota_flash_open((uint32_t)p_req->content_len) != 0)
     {
         g_state = WEB_OTA_STATE_ERROR;
-        return httpd_resp_send_err(p_req, HTTPD_409_CONFLICT, "cannot open update partition");
+        return httpd_resp_send_custom_err(p_req, "409 Conflict", "cannot open update partition");
     }
 
     memset(&g_info, 0, sizeof(g_info));
@@ -406,7 +406,7 @@ static esp_err_t web_ota_http_ota_post(httpd_req_t *p_req)
     /* 失败多为没有可切槽的镜像（state != STAGED） */
     if (web_ota_http_apply() != 0)
     {
-        return httpd_resp_send_err(p_req, HTTPD_409_CONFLICT, "no staged image");
+        return httpd_resp_send_custom_err(p_req, "409 Conflict", "no staged image");
     }
 
     (void)snprintf(json, sizeof(json), "{\"ok\":1,\"reboot\":%d}", (g_reboot_after_apply) ? 1 : 0);
