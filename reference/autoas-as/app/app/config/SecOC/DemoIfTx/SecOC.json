@@ -1,0 +1,24 @@
+{
+    "Class": "SecOC",
+    "Comment": "length in bits, single message SECOC_MSG shared by Tx/Rx demo",
+    "FreshnessValueManager": [
+        {
+            "Name": "FreshnessValue0",
+            "GenDummy": true,
+            "Length": 32
+        }
+    ],
+    "TxProc": [
+        {
+            "Name": "CAN0_SECOC_MSG_TX",
+            "DataId": "0x1234",
+            "AuthInfoLength": 128,
+            "AuthInfoTruncLength": 64,
+            "AuthPduHeaderLength": 3,
+            "TxAuthServiceConfigRef": "SECOC_MACGEN_0",
+            "FreshnessValueId": "FreshnessValue0",
+            "FreshnessValueTruncLength": 8,
+            "AuthenticIPduLength": 64
+        }
+    ]
+}

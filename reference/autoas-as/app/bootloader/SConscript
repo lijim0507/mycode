@@ -1,0 +1,127 @@
+from building import *
+
+for sc in Glob("*/SConscript"):
+    SConscript(sc)
+
+CWD = GetCurrentDir()
+
+# overrides the link layer data length baked into the generated GEN files.
+# LINK_LAYER_DATA_LENGTH and LL_DL are the old transport agnostic names, still honoured.
+canTpLinkLayerDataLength = (
+    os.getenv("CANTP_LINK_LAYER_DATA_LENGTH") or os.getenv("LINK_LAYER_DATA_LENGTH") or os.getenv("LL_DL")
+)
+linTpLinkLayerDataLength = (
+    os.getenv("LINTP_LINK_LAYER_DATA_LENGTH") or os.getenv("LINK_LAYER_DATA_LENGTH") or os.getenv("LL_DL")
+)
+
+# generate(Glob("config/*/*.json"))
+
+objsBL = Glob("src/*.c")
+
+
+@register_library
+class LibraryBL(Library):
+    def config(self):
+        self.include = "%s/include" % (CWD)
+        self.LIBS = ["RoD", "Crc"]
+        self.CPPPATH = ["$INFRAS"]
+        self.source = objsBL
+
+
+objsAppBL = Glob("*.c")
+
+
+class ApplicationBL(Application):
+    def config(self):
+        self.CPPDEFINES = []
+        self.LIBS = ["StdTimer"]
+        for libName, source in self.libsForBL.items():
+            self.LIBS.append(libName)
+            self.RegisterConfig(libName, source)
+            self.Append(CPPDEFINES=["USE_%s" % (libName.split(":")[0].upper())])
+        self.CPPPATH += ["$INFRAS"]
+        self.source = objsAppBL
+
+
+libsForCanBL = { "BL": Glob("config/BL/BL.json") }
+for libName in ["Dcm", "CanTp", "PduR"]:
+    libsForCanBL[libName] = Glob("config/%s/%s.json" % (libName, libName))
+
+BLRodApp = Glob("config/BL/RoD.json")
+
+@register_application
+class ApplicationCanBL(ApplicationBL):
+    def platform_config(self):
+        self.Append(CPPDEFINES=["USE_STD_DEBUG"])
+        self.LIBS.append("Simulator")
+        self.LIBS += ["LibC"]
+        self.Append(CPPDEFINES=["USE_STDIO_CAN", "USE_STD_PRINTF"])
+        self.LIBS += ["RoD"]
+        self.RegisterConfig("RoD", BLRodApp)
+
+    def config(self):
+        if canTpLinkLayerDataLength != None:
+            self.Append(CPPDEFINES=["CANTP_LINK_LAYER_DATA_LENGTH=%s" % (canTpLinkLayerDataLength)])
+        self.libsForBL = libsForCanBL
+        super().config()
+        self.Append(CPPDEFINES=["USE_CAN"])
+        self.platform_config()
+
+
+libsForLinBL = {}
+for libName in ["BL"]:
+    libsForLinBL[libName] = Glob("config/%s/%s.json" % (libName, libName))
+for libName in ["Dcm", "LinTp", "LinIf"]:
+    libsForLinBL[libName] = Glob("config/%s/%s.json" % (libName, libName))
+libsForLinBL["Dll:lvds.slave"] = Glob("config/Dll_Cfg.c")
+
+
+@register_application
+class ApplicationLinBL(ApplicationBL):
+    def platform_config(self):
+        self.Append(CPPDEFINES=["USE_STD_DEBUG"])
+        self.LIBS.append("Simulator")
+        self.LIBS += ["RoD"]
+        self.RegisterConfig("RoD", BLRodApp)
+
+    def config(self):
+        if linTpLinkLayerDataLength != None:
+            self.Append(CPPDEFINES=["LINTP_LINK_LAYER_DATA_LENGTH=%s" % (linTpLinkLayerDataLength)])
+        self.libsForBL = libsForLinBL
+        super().config()
+        self.platform_config()
+
+
+libsForDoIPBL = {}
+libsForDoIPBL["BL"] = Glob("config/BL/BL.json")
+libsForDoIPBL["Dcm"] = Glob("config/Net/Dcm.json")
+libsForDoIPBL["PduR"] = Glob("config/Net/PduR.json")
+libsForDoIPBL["CanTp"] = Glob("config/Net/CanTp.json")
+
+
+"""
+scons --app=DoIPBL
+"""
+
+
+@register_application
+class ApplicationDoIPBL(ApplicationBL):
+    def gencfg(self):
+        source = self.Generate(["%s/config/Net/Network.json" % (CWD), "%s/config/Net/Mempool.json" % (CWD)])
+        libs = {
+            "SoAd": source["SoAd"] + source["MemCluster"],
+            "DoIP": source["DoIP"],
+        }
+        self.libsForBL.update(libs)
+
+    def platform_config(self):
+        self.Append(CPPDEFINES=["USE_STD_DEBUG", "USE_STD_PRINTF", "USE_TCPIP", "USE_CAN"])
+        self.Append(CPPDEFINES=["CAN_DIAG_P2P_TX=0x731", "CAN_DIAG_P2P_RX=0x732"])
+        self.LIBS += ["Simulator", "TcpIp", "LibC", "RoD"]
+        self.RegisterConfig("RoD", BLRodApp)
+
+    def config(self):
+        self.libsForBL = libsForDoIPBL
+        self.gencfg()
+        super().config()
+        self.platform_config()

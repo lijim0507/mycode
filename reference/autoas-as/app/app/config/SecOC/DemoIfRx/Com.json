@@ -1,0 +1,24 @@
+{
+  "Class": "Com",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Network": "CAN",
+      "Device": "simulator_v2",
+      "Port": 0,
+      "Baudrate": 500000,
+      "Me": "AS",
+      "Messages": [
+        {
+          "Name": "SECOC_MSG", "Id": "0x99", "Dlc": 36,
+          "Node": "Other",
+          "Signals": [
+            { "Name": "VehicleConfig", "Start": 7, "Size": 288, "Endian": "big",
+              "Sign": "+", "Factor": 1, "Offset": 0, "Min": 0, "Max": 0, "Node": [ "AS"] }
+          ]
+        }
+      ],
+      "EnableMessageRxCallout": true
+    }
+  ]
+}

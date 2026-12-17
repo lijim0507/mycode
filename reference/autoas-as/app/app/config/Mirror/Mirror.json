@@ -1,0 +1,42 @@
+{
+  "Class": "Mirror",
+  "SourceNetworkCan": [
+    {
+      "Name": "CAN0",
+      "StaticFilters": [
+         { "Type": "Range", "Lower":0, "Upper": "0x100" },
+         { "Type": "Mask", "Code":"0x700", "Mask": "0x700" }
+       ],
+       "MaxDynamicFilters": 128,
+       "ControllerId": 0,
+       "NetworkId": 3
+    }
+  ],
+  "SourceNetworkLin": [
+    {
+      "Name": "LIN0",
+      "StaticFilters": [
+         { "Type": "Range", "Lower":0, "Upper": "0x10" },
+         { "Type": "Mask", "Code":"0x20", "Mask": "0x70" }
+       ],
+       "MaxDynamicFilters": 32,
+       "ControllerId": 0,
+       "NetworkId": 5
+    }
+  ],
+  "DestNetworkIp": [
+    {
+      "Name": "AS",
+      "DestQueueSize": 2,
+      "DestBufferSize": 1400,
+      "SoAd": "SOAD_TX_PID_MIRROR_CLIENT_0"
+    }
+  ],
+  "DestNetworkCan": [
+    {
+      "Name": "AS",
+      "DestQueueSize": 128,
+      "TxPduId": "MIRROR_TX"
+    }
+  ]
+}

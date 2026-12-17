@@ -1,0 +1,13 @@
+{
+  "Class": "CanIf",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Me": "AS",
+      "RxPdus": [],
+      "TxPdus": [
+        { "Name": "CAN0_MSG_TIME_TX", "Id": "0x123", "Hoh": 0, "Up": "Com" }
+      ]
+    }
+  ]
+}

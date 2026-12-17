@@ -1,0 +1,20 @@
+{
+  "Class": "CanIf",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "RxPdus": [
+        { "Name": "PT_CANFD_004A_RX", "Id": "0x732", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "BD_CANFD_0053_RX", "Id": "0x742", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "CL1_0757_RX",      "Id": "0x75F", "Hoh": 0, "Up": "CanTp" }
+      ],
+      "TxPdus": [
+        { "Name": "PT_CANFD_E001_TX", "Id": "0x7E0", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "CL1_E001_TX",      "Id": "0x7DF", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "PT_CANFD_004A_TX", "Id": "0x731", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "BD_CANFD_0053_TX", "Id": "0x741", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "CL1_0757_TX",      "Id": "0x757", "Hoh": 0, "Up": "CanTp" }
+      ]
+    }
+  ]
+}

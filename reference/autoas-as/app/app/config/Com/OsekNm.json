@@ -1,0 +1,17 @@
+{
+    "Class": "OsekNm",
+    "Networks": [
+      {
+        "Name": "OSEKNM0",
+        "TTx": 20,
+        "TTyp": 1000,
+        "TMax": 1500,
+        "TError": 1000,
+        "TWbs": 5000,
+        "NodeMask": "0xFF",
+        "NodeId": 0,
+        "RxLimit": 4,
+        "TxLimit": 8
+      }
+    ]
+  }

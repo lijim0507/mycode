@@ -1,0 +1,10 @@
+{
+  "Class": "PduR",
+  "Routines": [
+    {
+      "Name": "CAN0_MSG_TIME_TX",
+      "From": "Com",
+      "To": "CanIf"
+    }
+  ]
+}

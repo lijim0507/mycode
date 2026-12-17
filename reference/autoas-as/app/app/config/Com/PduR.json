@@ -1,0 +1,92 @@
+{
+  "Class": "PduR",
+  "Routines" : [
+    {
+      "Name": "P2P_RX",
+      "From": "CanTp",
+      "To": "Dcm"
+    },
+    {
+      "Name": "P2P_TX",
+      "From": "Dcm",
+      "To": "CanTp"
+    },
+    {
+      "Name": "P2A_RX",
+      "From": "CanTp",
+      "To": "Dcm",
+      "Destinations": [ { "Name": "P2A_FW_TX", "To": "CanTp", "Fake": "P2A_FW_RX", "UseFake": true } ]
+    },
+    {
+      "Name": "P2A_TX",
+      "From": "Dcm",
+      "To": "CanTp"
+    },
+    {
+      "Name": "CAN0_SECOC_MSG0_TX",
+      "From": "Com",
+      "To": "SecOC"
+    },
+    {
+      "Name": "FW_CAN0_SECOC_MSG0_TX",
+      "From": "SecOC",
+      "To": "CanIf"
+    },
+    {
+      "Name": "FW_CAN0_SECOC_MSG1_RX",
+      "From": "CanIf",
+      "To": "SecOC"
+    },
+    {
+      "Name": "CAN0_SECOC_MSG1_RX",
+      "From": "SecOC",
+      "To": "Com"
+    },
+    {
+      "Name": "MIRROR_TX",
+      "From": "Mirror",
+      "To": "CanIf"
+    }
+  ],
+  "BackupRoutinesSecocTestOverCantp": [
+    {
+      "Name": "FW_CAN0_SECOC_MSG0_TX",
+      "From": "SecOC",
+      "To": "CanTp",
+      "Comments": "FW - forward the secured PDU from SecOC to CanIf or CanTp"
+    },
+    {
+      "Name": "FW_CAN0_SECOC_MSG0_RX",
+      "From": "CanTp",
+      "To": "SecOC",
+      "Dest": "CAN0_SECOC_MSG1_RX",
+      "Comments": "FW - forward the secured PDU from CanIf to SecOC",
+      "UseDest": true
+    }
+  ],
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Network": "CAN",
+      "Me": "AS",
+      "Dbc": "CAN0.dbc",
+      "Ignore": ["CanNmUserData"],
+      "UseDbc": true
+    },
+    {
+      "Name": "CAN1",
+      "Network": "CAN",
+      "Me": "AS",
+      "Dbc": "CAN0.dbc",
+      "Ignore": ["CanNmUserData"],
+      "UseDbc": true
+    }
+  ],
+  "Memory": [
+    {
+      "Name": "middle",
+      "Size": 64,
+      "Number": 2
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "Class": "PduR",
+  "Routines" : [
+    {
+      "Name": "P2P_RX",
+      "From": "DoIP",
+      "To": "Dcm"
+    },
+    {
+      "Name": "P2P_TX",
+      "From": "Dcm",
+      "To": "DoIP"
+    },
+    {
+      "Name": "GW_P2P_RX",
+      "From": "DoIP",
+      "To": "CanTp"
+    },
+    {
+      "Name": "GW_P2P_TX",
+      "From": "CanTp",
+      "To": "DoIP"
+    },
+    {
+      "Name": "GW_P2A_RX",
+      "From": "DoIP",
+      "To": "CanTp",
+      "Dest": "GW_P2A0_RX",
+      "Destinations": [{ "To": "CanTp", "Name": "GW_P2A1_RX" }],
+      "DestBuffer": "P2A",
+      "UseDest": true,
+      "UseDestBuffer": true,
+      "DestBufferType": "shared"
+    },
+    {
+      "Name": "GW_P2A0_TX",
+      "From": "CanTp",
+      "To": "DoIP"
+    },
+    {
+      "Name": "GW_P2A1_TX",
+      "From": "CanTp",
+      "To": "DoIP"
+    },
+    {
+      "Name": "MIRROR_TX",
+      "From": "Mirror",
+      "To": "CanIf"
+    }
+  ],
+  "Buffers": [ {"Name": "P2A", "Size": 4096} ],
+  "Memory": [
+    { "Name": "large", "Size": 4096, "Number": 2 },
+    { "Name": "middle", "Size": 1400, "Number": 8 },
+    { "Name": "small", "Size": 128, "Number": 32 }
+  ]
+}

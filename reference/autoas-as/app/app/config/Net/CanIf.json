@@ -1,0 +1,26 @@
+{
+  "Class": "CanIf",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "RxPdus": [
+        { "Name": "GW_P2P_RX", "Id": "0x732", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "GW_P2A0_RX", "Id": "0x7D0", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "GW_P2A1_RX", "Id": "0x7D1", "Hoh": 0, "Up": "CanTp" }
+      ],
+      "TxPdus": [
+        { "Name": "GW_P2P_TX", "Id": "0x731", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "GW_P2A0_TX", "Id": "0x7E0", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "GW_P2A1_TX", "Id": "0x7E1", "Hoh": 0, "Up": "CanTp" }
+      ]
+    },
+    {
+      "Name": "CAN2",
+      "Me": "AS",
+      "RxPdus": [],
+      "TxPdus": [
+        { "Name": "MIRROR_TX", "Id": "0x300", "Dynamic": true, "Hoh": 2, "Up": "PduR" }
+      ]
+    }
+  ]
+}

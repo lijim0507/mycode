@@ -1,0 +1,15 @@
+{
+  "Class": "Trace",
+  "Area": "App",
+  "Size": 1024,
+  "Durations": [
+    "MainTask10ms",
+    "MainTaskFast",
+    "MemoryTask",
+    "FeeBackup"
+  ],
+  "Events": [
+    "FlsAcErase",
+    "FlsAcWrite"
+  ]
+}

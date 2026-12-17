@@ -1,0 +1,209 @@
+{
+    "Target": {
+      "Protocol": "CAN",
+      "LinkLayerDataLength": 8,
+      "Device": "simulator_v2",
+      "Port": 0,
+      "TxId": "0x7A0",
+      "RxId": "0x7B0",
+      "Baudrate": 500000
+    },
+    "Lua": "xcp.lua",
+    "Groups": {
+      "General": {
+        "Services": [
+          {
+            "Name": "Connect",
+            "SID": "0xFF",
+            "Transmit": [
+                { "Name": "Mode", "Type": "U8Select", "Select": [{ "Name": "Normal", "Value": "0x00" }, { "Name": "User Defined", "Value": "0x01" }] }
+            ],
+            "Receive": [
+              { "Name": "RESOURCE", "Type": "U8", "Display": "hex", "Default": 0, "Lua": "decode_xcp_res" },
+              { "Name": "COMM_MODE_BASIC", "Type": "U8", "Display": "hex", "Default": 0, "Newline": true },
+              { "Name": "MAX_CTO", "Type": "U8", "Display": "hex", "Default": 0 },
+              { "Name": "MAX_DTO", "Type": "U16", "Display": "hex", "Default": 0, "Newline": true },
+              { "Name": "XCP Protocol Layer Version Number", "Type": "U16", "Display": "hex", "Default": 0 }
+            ]
+          },
+          {
+            "Name": "GetStatus",
+            "SID": "0xFD",
+            "Transmit": [],
+            "Receive": [
+              { "Name": "Session", "Type": "U8", "Display": "hex", "Default": 0 },
+              { "Name": "Protect", "Type": "U8", "Display": "hex", "Default": 0, "Lua": "decode_xcp_res", "Newline": true },
+              { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": 0 },
+              { "Name": "Session Configuration ID", "Type": "U16", "Display": "hex", "Default": 0 }
+            ]
+          },
+          {
+            "Name": "GetSeed",
+            "SID": "0xF8",
+            "Transmit": [
+                { "Name": "Mode", "Type": "U8Select", "Lua": "record_seed_mode", "Select": [{ "Name": "First Part Of Seed", "Value": "0x00" }, { "Name": "Second Part Of Seed", "Value": "0x01" }] },
+                { "Name": "Resource", "Type": "U8MultiSelect", "Lua": "record_seed_resource", "Default": "0x1D", 
+                    "Select": [{ "Name": "CALPAG", "Value": "0x01" }, { "Name": "DAQ", "Value": "0x04" },
+                               { "Name": "STIM", "Value": "0x08" }, { "Name": "PGM", "Value": "0x10" }] }
+            ],
+            "Receive": [
+              { "Name": "seeds", "Type": "Table", "Size": 0, "Lua": "record_seeds", "Datas": [], "Visible": false}
+            ]
+          },
+          {
+            "Name": "Unlock",
+            "SID": "0xF7",
+            "Transmit": [
+              { "Name": "keys", "Type": "Table", "Size": 0, "Lua": "calculate_keys", "Readonly": true, "Visible": false }
+            ],
+            "Receive": [
+              { "Name": "Protect", "Type": "U8", "Display": "hex", "Default": 0, "Lua": "decode_xcp_res" }
+            ]
+          },
+          { "Name": "Disconnect", "SID": "0xFE", "Transmit": [], "Receive": [] }
+        ]
+      },
+      "MTA": {
+        "Services": [
+          {
+            "Name": "SetMTA",
+            "SID": "0xF6",
+            "Transmit": [
+              { "Name": "Reserved", "Type": "U16", "Display": "hex", "Default": 0 },
+              { "Name": "Extension", "Type": "U8Select", "Default": 0, 
+                  "Select": [{ "Name": "MEMORY", "Value": 0 }, { "Name": "FLASH", "Value": 1 },
+                             { "Name": "DIO_PORT", "Value": 2 }, { "Name": "DIO_CHANNEL", "Value": 3 }] },
+              { "Name": "Address", "Type": "U32", "Display": "hex", "Default": 0 }
+            ],
+            "Receive": []
+          },
+          {
+            "Name": "Download",
+            "SID": "0xF0",
+            "Transmit": [
+              { "Name": "Data", "Type": "U8Array", "Size": 0, "Display": "hex", "Lua": "prepare_download", "Default": "[0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77]" }
+            ],
+            "Receive": [
+              { "Name": "Data", "Type": "Table", "Size": 0, "Lua": "download_next", "Datas": [], "Visible": false }
+            ]
+          },
+          {
+            "Name": "Upload",
+            "SID": "0xF5",
+            "Transmit": [
+              { "Name": "Length", "Type": "U8", "Display": "dec", "Lua": "record_upload_length", "Default": 32 }
+            ],
+            "Receive": [
+              { "Name": "Data", "Type": "Table", "Size": 0, "Lua": "decode_upload_data", "Datas": [] }
+            ]
+          },
+          {
+            "Name": "ShortUpload",
+            "SID": "0xF4",
+            "Transmit": [
+              { "Name": "Length", "Type": "U8", "Display": "dec", "Lua": "record_upload_length", "Default": 32 },
+              { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": 0 },
+              { "Name": "Extension", "Type": "U8Select", "Default": 0, 
+                  "Select": [{ "Name": "MEMORY", "Value": 0 }, { "Name": "FLASH", "Value": 1 },
+                             { "Name": "DIO_PORT", "Value": 2 }, { "Name": "DIO_CHANNEL", "Value": 3 }] },
+              { "Name": "Address", "Type": "U32", "Display": "hex", "Default": 0 }
+            ],
+            "Receive": [
+              { "Name": "Data", "Type": "Table", "Size": 0, "Lua": "decode_upload_data", "Datas": [] }
+            ]
+          }
+        ]
+      },
+      "PGM": {
+        "Services": [
+          { "Name": "ProgramStart", "SID": "0xD2", "Transmit": [], "Receive": [
+            { "Name": "Reserved", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "COMM_MODE_PGM", "Type": "U8", "Display": "hex", "Default": 0 },
+            { "Name": "MAX_CTO_PGM", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "MAX_BS_PGM", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "MIN_ST_PGM", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "QUEUE_SIZE", "Type": "U8", "Display": "dec", "Default": 0 }
+          ] },
+          { "Name": "ProgramClear", "SID": "0xD1", "Transmit": [
+            { "Name": "Access Mode", "Type": "U8Select", "Display": "hex", "Default": 0, 
+              "Select": [{ "Name": "Absolute", "Value": 0 }, { "Name": "Functional", "Value": 1 }] },
+            { "Name": "Reserved", "Type": "U16", "Display": "dec", "Default": 0 },
+            { "Name": "Range", "Type": "U32", "Display": "hex",  "Default": 0 }
+          ], "Receive": [] },
+          {
+            "Name": "Program",
+            "SID": "0xD0",
+            "Transmit": [
+              { "Name": "Data", "Type": "U8Array", "Size": 0, "Display": "hex", "Lua": "prepare_program", "Default": "[0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77]" }
+            ],
+            "Receive": [
+              { "Name": "Data", "Type": "Table", "Size": 0, "Lua": "program_next", "Datas": [], "Visible": false }
+            ]
+          },
+          { "Name": "ProgramReset", "SID": "0xCF", "Transmit": [], "Receive": [] }
+          
+        ]
+      },
+      "DAQ": {
+        "Services": [
+          { "Name": "FreeDAQ", "SID": "0xD6", "Transmit": [], "Receive": [] },
+          { "Name": "AllocDAQ", "SID": "0xD5", "Transmit": [
+            { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": "0x00" },
+            { "Name": "DAQ Count", "Type": "U16", "Display": "dec", "Default": 1 }], "Receive": [] },
+          { "Name": "AllocODT", "SID": "0xD4", "Transmit": [
+            { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": "0x00" },
+            { "Name": "DAQList Number", "Type": "U16", "Display": "dec", "Default": 1 },
+            { "Name": "ODT Count", "Type": "U8", "Display": "dec", "Default": 1 }], "Receive": [] },
+          { "Name": "AllocODTEntry", "SID": "0xD3", "Transmit": [
+            { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": "0x00" },
+            { "Name": "DAQList Number", "Type": "U16", "Display": "dec", "Default": 1 },
+            { "Name": "ODT Number", "Type": "U8", "Display": "dec", "Default": 1 },
+            { "Name": "ODT Entry Count", "Type": "U8", "Display": "dec", "Default": 1 }], "Receive": [] },
+          { "Name": "ClearDAQList", "SID": "0xE3", "Transmit": [
+            { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": "0x00" },
+            { "Name": "DAQList Number", "Type": "U16", "Display": "dec", "Default": 0 }], "Receive": [] },
+          { "Name": "SetDAQPtr", "SID": "0xE2", "Transmit": [
+            { "Name": "Reserved", "Type": "U8", "Display": "hex", "Default": "0x00" },
+            { "Name": "DAQList Number", "Type": "U16", "Display": "dec", "Default": 0 },
+            { "Name": "ODT Number", "Type": "U8", "Display": "hex", "Default": 0 },
+            { "Name": "ODT Entry", "Type": "U8", "Display": "dec", "Default": 0 }], "Receive": [] },
+          { "Name": "WriteDAQ", "SID": "0xE1", "Transmit": [
+            { "Name": "Bit Offset", "Type": "U8", "Display": "dec", "Default": "0xFF" },
+            { "Name": "Length", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "Extension", "Type": "U8Select", "Default": 0, 
+                  "Select": [{ "Name": "MEMORY", "Value": 0 }, { "Name": "FLASH", "Value": 1 },
+                             { "Name": "DIO_PORT", "Value": 2 }, { "Name": "DIO_CHANNEL", "Value": 3 }] },
+            { "Name": "Address", "Type": "U32", "Display": "hex", "Default": 0 }], "Receive": [] },
+          { "Name": "ReadDAQ", "SID": "0xDB", "Transmit": [], "Receive": [
+            { "Name": "Bit Offset", "Type": "U8", "Display": "dec", "Default": "0x00" },
+            { "Name": "Length", "Type": "U8", "Display": "dec", "Default": 0 },
+            { "Name": "Extension", "Type": "U8Select", "Default": 0, 
+                  "Select": [{ "Name": "MEMORY", "Value": 0 }, { "Name": "FLASH", "Value": 1 },
+                             { "Name": "DIO_PORT", "Value": 2 }, { "Name": "DIO_CHANNEL", "Value": 3 }] },
+            { "Name": "Address", "Type": "U32", "Display": "hex", "Default": 0 }] },
+          { "Name": "SetDAQListMode", "SID": "0xE0", "Transmit": [
+            { "Name": "Mode", "Type": "U8MultiSelect", "Default": "0x00", 
+                    "Select": [{ "Name": "DIRECTION(Master -> Slave)", "Value": "0x02" },
+                               { "Name": "TIMESTAMP", "Value": "0x10" },
+                               { "Name": "PID_OFF", "Value": "0x20" }] },
+            { "Name": "DAQList Number", "Type": "U16", "Display": "hex", "Default": 0 },
+            { "Name": "Event Channel", "Type": "U16", "Display": "hex", "Default": 0 },
+            { "Name": "Rate Prescaler", "Type": "U8", "Display": "dec", "Default": 1 },
+            { "Name": "Priority", "Type": "U8", "Display": "dec",  "Default": 0 }], "Receive": [] },
+          { "Name": "StartStopDAQList", "SID": "0xDE", 
+            "Transmit": [
+              { "Name": "Mode", "Type": "U8Select", "Default": 0, 
+                      "Select": [{ "Name": "Stop", "Value": 0 },
+                                 { "Name": "Start", "Value": 1 },
+                                 { "Name": "Select", "Value": 2 }] },
+              { "Name": "DAQList Number", "Type": "U16", "Display": "hex", "Default": 1 }],
+            "Receive": [{ "Name": "First PID", "Type": "U8", "Display": "hex", "Optional": true, "Default": 0 }] },
+          { "Name": "DAQStartStopSynch", "SID": "0xDD", "Transmit": [
+              { "Name": "Mode", "Type": "U8Select", "Default": 0, 
+                      "Select": [{ "Name": "Stop", "Value": 0 },
+                                 { "Name": "Start", "Value": 1 },
+                                 { "Name": "Select", "Value": 2 }] }], "Receive": [] }
+        ]
+      }
+   }
+}

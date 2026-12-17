@@ -1,0 +1,13 @@
+{
+    "Class": "Nm",
+    "Networks": [
+      {
+        "Name": "CANNM0",
+        "Type": "CANNM"
+      },
+      {
+        "Name": "CANNM1",
+        "Type": "CANNM"
+      }
+    ]
+  }

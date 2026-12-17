@@ -1,0 +1,15 @@
+{
+  "Class": "PduR",
+  "Routines": [
+    {
+      "Name": "CAN0_SECOC_MSG_TX",
+      "From": "Com",
+      "To": "SecOC"
+    },
+    {
+      "Name": "FW_CAN0_SECOC_MSG_TX",
+      "From": "SecOC",
+      "To": "CanTp"
+    }
+  ]
+}

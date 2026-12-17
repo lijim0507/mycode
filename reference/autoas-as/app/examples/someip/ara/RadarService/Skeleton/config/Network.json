@@ -1,0 +1,206 @@
+{
+  "Class": "Net",
+  "Modules": [
+    {
+      "Name": "SomeIp",
+      "Class": "SomeIp",
+      "SD": {
+        "Hostname": "ssas",
+        "Multicast": "224.244.224.245"
+      },
+      "Structs": [
+        {
+          "Name": "Position",
+          "Data": [
+            {
+              "Name": "x",
+              "Type": "uint32",
+              "VariableArray": false
+            },
+            {
+              "Name": "y",
+              "Type": "uint32",
+              "VariableArray": false
+            },
+            {
+              "Name": "z",
+              "Type": "uint32",
+              "VariableArray": false
+            }
+          ]
+        },
+        {
+          "Name": "AdjustOutput",
+          "Data": [
+            {
+              "Name": "success",
+              "Type": "bool",
+              "VariableArray": false
+            },
+            {
+              "Name": "effective_position",
+              "Type": "Position",
+              "VariableArray": false
+            }
+          ]
+        },
+        {
+          "Name": "RadarObjects",
+          "Data": [
+            {
+              "Name": "active",
+              "Type": "bool",
+              "VariableArray": false
+            },
+            {
+              "Name": "objects",
+              "Type": "Position",
+              "VariableArray": true,
+              "Size": 128
+            }
+          ]
+        }
+      ],
+      "Args": [
+        {
+          "Name": "adjust-args",
+          "Args": [
+            {
+              "Name": "target_position",
+              "Type": "Position"
+            }
+          ]
+        }
+      ],
+      "Clients": [],
+      "Servers": [
+        {
+          "Name": "RadarService",
+          "Service": "0xadaa",
+          "Instance": "0x2001",
+          "ClientId": "0x2001",
+          "Protocol": "UDP",
+          "Unreliable": "12345",
+          "Methods": [
+            {
+              "Name": "Adjust",
+              "Args": "adjust-args",
+              "Return": "AdjustOutput",
+              "MethodId": 1,
+              "Tp": true,
+              "Version": 0,
+              "UseE2E": true,
+              "E2E-TX": {
+                "Profile": "P11",
+                "DataID": 4097,
+                "DataIDMode": "NIBBLE",
+                "CRCOffset": 0,
+                "CounterOffset": 8,
+                "DataIDNibbleOffset": 12
+              },
+              "E2E-RX": {
+                "Profile": "P11",
+                "DataID": 4098,
+                "DataIDMode": "NIBBLE",
+                "CRCOffset": 0,
+                "CounterOffset": 8,
+                "DataIDNibbleOffset": 12,
+                "MaxDeltaCounter": 1
+              }
+            }
+          ],
+          "EventGroups": [
+            {
+              "Name": "Object",
+              "GroupId": "0x8002",
+              "EnableMulticast": false,
+              "Events": [
+                {
+                  "Name": "BrakeEvent",
+                  "Type": "RadarObjects",
+                  "EventId": "0x8002",
+                  "Tp": true,
+                  "Version": 0,
+                  "UseE2E": true,
+                  "E2E-TX": {
+                    "Profile": "P11",
+                    "DataID": 4099,
+                    "DataIDMode": "NIBBLE",
+                    "CRCOffset": 0,
+                    "CounterOffset": 8,
+                    "DataIDNibbleOffset": 12
+                  }
+                }
+              ]
+            }
+          ],
+          "Fields": [
+            {
+              "Name": "UpdateRate",
+              "Type": "uint32",
+              "Tp": true,
+              "Version": 0,
+              "Get": {
+                "MethodId": 2,
+                "UseE2E": true,
+                "E2E-TX": {
+                  "Profile": "P11",
+                  "DataID": 4100,
+                  "DataIDMode": "NIBBLE",
+                  "CRCOffset": 0,
+                  "CounterOffset": 8,
+                  "DataIDNibbleOffset": 12
+                },
+                "E2E-RX": {
+                  "Profile": "P11",
+                  "DataID": 4101,
+                  "DataIDMode": "NIBBLE",
+                  "CRCOffset": 0,
+                  "CounterOffset": 8,
+                  "DataIDNibbleOffset": 12,
+                  "MaxDeltaCounter": 1
+                }
+              },
+              "Set": {
+                "MethodId": 3,
+                "UseE2E": true,
+                "E2E-TX": {
+                  "Profile": "P11",
+                  "DataID": 4102,
+                  "DataIDMode": "NIBBLE",
+                  "CRCOffset": 0,
+                  "CounterOffset": 8,
+                  "DataIDNibbleOffset": 12
+                },
+                "E2E-RX": {
+                  "Profile": "P11",
+                  "DataID": 4103,
+                  "DataIDMode": "NIBBLE",
+                  "CRCOffset": 0,
+                  "CounterOffset": 8,
+                  "DataIDNibbleOffset": 12,
+                  "MaxDeltaCounter": 1
+                }
+              },
+              "Event": {
+                "GroupName": "Fields",
+                "GroupId": "0x8003",
+                "GroupEnableMulticast": false,
+                "EventId": "0x8003",
+                "UseE2E": true,
+                "E2E-TX": {
+                  "Profile": "P11",
+                  "DataID": 4104,
+                  "DataIDMode": "NIBBLE",
+                  "CRCOffset": 0,
+                  "CounterOffset": 8,
+                  "DataIDNibbleOffset": 12
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

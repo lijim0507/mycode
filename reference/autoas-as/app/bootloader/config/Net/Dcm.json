@@ -1,0 +1,112 @@
+{
+  "Class": "Dcm",
+  "Timings":{ "S3Server": 5000, "P2ServerMax": 50, "P2StarServerMax": 5000 },
+  "Buffer": { "Rx": 514, "Tx": 514 },
+  "Channels": [
+    {"Name": "P2P" },
+    {"Name": "P2A" }
+  ],
+  "Sessions": [
+    { "Name": "Default", "Id": "0x01" },
+    { "Name": "Program", "Id": "0x02" },
+    { "Name": "Extended", "Id": "0x03" }
+  ],
+  "Securities": [
+    { "Name": "Extended", "Level": 1, "Size": 4, "Sessions": ["Extended"],
+      "API": { "Seed": "BL_GetExtendedLevelSeed", "Key": "BL_CompareExtendedLevelKey"} },
+    { "Name": "Program", "Level": 2, "Size": 4, "Sessions": ["Program"],
+      "API": { "Seed": "BL_GetProgramLevelSeed", "Key": "BL_CompareProgramLevelKey"} }
+  ],
+  "Services": [
+    {
+      "Name": "Session Control", "Id": "0x10",
+      "Access": ["physical", "functional"],
+      "API": "BL_GetSessionChangePermission"
+    },
+    {
+      "Name": "Ecu Reset", "Id": "0x11", "API": "BL_GetEcuResetPermission",
+      "Sessions":["Program", "Extended"],
+      "Securities":["Program", "Extended"],
+      "Access": ["physical", "functional"]
+    },
+    {
+      "Name": "Read DID", "Id": "0x22",
+      "Sessions":["Program", "Extended"],
+      "Securities":["Program", "Extended"],
+      "DIDs":[
+        {
+          "Name": "FingerPrint", "Id":"0xF15B", "Size": 10,
+          "API": "BL_ReadFingerPrint",
+          "Sessions":["Program", "Extended"],
+          "Securities":["Program", "Extended"]
+        }
+      ]
+    },
+    {
+      "Name": "Security Access", "Id": "0x27",
+      "Sessions":["Default", "Program", "Extended"]
+    },
+    {
+      "Name": "Communication Control", "Id": "0x28",
+      "Functions": [ { "Id": 0, "API": "BL_ComCtrlEnableRxAndTx" },
+                     { "Id": 3, "API": "BL_ComCtrlDisableRxAndTx" }
+                   ],
+      "Access": ["physical", "functional"]
+    },
+    {
+      "Name": "Write DID", "Id": "0x2E",
+      "Sessions":["Program", "Extended"],
+      "Securities":["Program", "Extended"],
+      "DIDs":[
+        {
+          "Name": "FingerPrint", "Id":"0xF15A", "Size": 9,
+          "API": "BL_WriteFingerPrint",
+          "Sessions":["Program", "Extended"],
+          "Securities":["Program", "Extended"]
+        }
+      ]
+    },
+    {
+      "Name": "Routine Control", "Id": "0x31", "Sessions":["Program", "Extended"], "Securities": ["Program", "Extended"],
+      "Routines":[
+        {
+          "Name": "EraseFlash", "Id":"0xFF00", "API": { "Start": "BL_StartEraseFlash" },
+          "Sessions":["Program"], "Securities":["Program"]
+        },
+        {
+          "Name": "CheckProgrammingDependencies", "Id":"0xFF01", "API": { "Start": "BL_CheckProgrammingDependencies"},
+          "Sessions":["Program"], "Securities":["Program"]
+        },
+        {
+          "Name": "CheckIntegrity", "Id":"0xFF02", "API": { "Start": "BL_CheckIntegrity" },
+          "Sessions":["Program"], "Securities":["Program"]
+        },
+        {
+          "Name": "CheckProgrammingPreconditions", "Id":"0x0203", "API": { "Start": "BL_CheckProgrammingPreconditions" },
+          "Sessions":["Program", "Extended"], "Securities":["Program", "Extended"]
+        },
+        {
+          "Name": "CheckProgrammingIntegrity", "Id":"0x0202", "API": { "Start": "BL_CheckProgrammingIntegrity" },
+          "Sessions":["Program"], "Securities":["Program"]
+        }
+      ]
+    },
+    {
+      "Name": "Request Download", "Id": "0x34",
+      "Sessions":["Program"], "Securities":["Program"],
+      "API": "BL_ProcessRequestDownload"
+    },
+    {
+      "Name": "Transfer Data", "Id": "0x36",
+      "Sessions":["Program"], "Securities":["Program"],
+      "API": { "Write": "BL_ProcessTransferDataWrite", "Read": "BL_ProcessTransferDataRead" }
+    },
+    {
+      "Name": "Request Transfer Exit", "Id": "0x37",
+      "Sessions":["Program"], "Securities":["Program"],
+      "API": "BL_ProcessRequestTransferExit"
+    },
+    { "Name": "Tester Present", "Id": "0x3E" },
+    { "Name": "Control DTC Setting", "Id": "0x85", "Access": ["physical", "functional"] }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "Class": "protoc",
+  "Types": ["cpp", "python"],
+  "Entry" : "msg/display.msg.proto"
+}

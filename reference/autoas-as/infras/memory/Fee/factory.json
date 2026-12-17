@@ -1,0 +1,54 @@
+{
+  "Class": "Factory",
+  "Name": "Fee",
+  "Events": ["End", "Error"],
+  "Machines": [
+    {
+      "Name" : "Init",
+      "Nodes" : [
+        "ReadBankAdmin",
+        "BlankCheckInfo",
+        "BlankCheckBlock",
+        "EraseInvalidBank",
+        "CheckBankInfo",
+        "CheckBankMagic",
+        "GetWorkingBank",
+        "SearchFreeSpace"
+      ]
+    },
+    {
+      "Name" : "Read",
+      "Nodes" : [
+        "ReadData",
+        "SearchNext"
+      ]
+    },
+    {
+      "Name" : "Write",
+      "Nodes" : [
+        "WriteCheckDataChanged",
+        "WriteAdmin",
+        "WriteData"
+      ]
+    },
+    {
+      "Name" : "Backup",
+      "Nodes" : [
+        "ReadAdmin",
+        "CheckBankStatus",
+        "EnsureFull",
+        "ReadNextBankAdmin",
+        "BlankCheckNextBankEmpty",
+        "EnsureNextBankEmpty",
+        "EraseNextBank",
+        "SetNextBankAdmin",
+        "CopyAdmin",
+        "CopyReadData",
+        "SearchNextData",
+        "CopyData",
+        "EraseBank",
+        "SetBankAdmin"
+      ]
+    }
+  ]
+}

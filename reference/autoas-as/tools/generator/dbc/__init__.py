@@ -1,0 +1,80 @@
+# SSAS - Simple Smart Automotive Software
+# Copyright (C) 2021 Parai Wang <parai@foxmail.com>
+
+__all__ = ["Dbc"]
+
+from . import ascyacc
+
+
+def get_period(p, msg):
+    CycleTime, FirstTime = None, None
+    id = msg["Id"]
+    for ba in p.get("baList", []):
+        if (ba[1] == '"GenMsgCycleTime"') and (ba[2] == "BO_"):
+            if ba[3] == id:
+                CycleTime = ba[4]
+        if (ba[1] == '"GenMsgDelayTime"') and (ba[2] == "BO_"):
+            if ba[3] == id:
+                FirstTime = ba[4]
+    return CycleTime, FirstTime
+
+
+def get_init(p, msg_id, sig):
+    name = sig["Name"]
+    for ba in p.get("baList", []):
+        if (ba[1] == '"GenSigStartValue"') and (ba[2] == "SG_"):
+            if (ba[3] == msg_id) and (ba[4] == name):
+                return ba[5]
+    return None
+
+
+def get_comment(p, msg_id, sig):
+    name = sig["Name"]
+    for cm in p.get("cmList", []):
+        if (cm[1] == "SG_") and (cm[2] == msg_id) and (cm[3] == name):
+            return cm[4]
+    return None
+
+
+def post_process_period(p):
+    for msg in p["Messages"]:
+        CycleTime, FirstTime = get_period(p, msg)
+        if CycleTime != None:
+            msg.update({"CycleTime": CycleTime})
+        if FirstTime != None:
+            msg.update({"FirstTime": FirstTime})
+
+def post_process_init(p):
+    for msg in p["Messages"]:
+        for sig in msg["Signals"]:
+            init = get_init(p, msg["Id"], sig)
+            if init != None:
+                sig.update({"InitValue": init})
+            comment = get_comment(p, msg["Id"], sig)
+            if comment != None:
+                sig.update({"Comment": comment})
+
+
+def post_process_id_type(p):
+    for msg in p["Messages"]:
+        id = msg["Id"]
+        if id > 0x7FF:
+            id |= 0x80000000
+            msg["Id"] = id
+
+
+def parse(file):
+    print(f"DBC: {file}")
+    fp = open(file, "r")
+    data = fp.read()
+    fp.close()
+    p = ascyacc.parse(data)
+    post_process_period(p)
+    post_process_init(p)
+    post_process_id_type(p)
+    return p
+
+
+def dbc(path):
+    p = parse(path)
+    return p["Messages"]

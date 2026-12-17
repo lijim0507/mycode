@@ -1,0 +1,15 @@
+{
+  "Class": "CanTp",
+  "UseTxConfirmation": true,
+  "Comment": "single channel, the transmit side: data + CF go out on 0x99 (TxPduId), the peer's Flow Control comes back on 0x98 (RxPduId). PduR_RxPduId (incoming SDU) is unused on this node but must name an existing id",
+  "Channels": [
+    {
+      "Name": "FW_CAN0_SECOC_MSG",
+      "RxPduId": "FW_CAN0_SECOC_MSG_TX",
+      "TxPduId": "FW_CAN0_SECOC_MSG_TX",
+      "LinkLayerDataLength": 8,
+      "BS": 8,
+      "STmin": 0
+    }
+  ]
+}

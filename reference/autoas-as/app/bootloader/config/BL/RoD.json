@@ -1,0 +1,38 @@
+{
+    "Class": "RoD",
+    "Name": "AppSim",
+    "Comments": "Read Only Data In Rom",
+    "Enidan": "little",
+    "Blocks": [
+        {
+            "Name": "AppVersion",
+            "Data": [
+                { "Name": "year", "Type": "uint16", "Value": 0 },
+                { "Name": "month", "Type": "uint8", "Value": 0 },
+                { "Name": "day",   "Type": "uint8", "Value": 0 },
+                { "Name": "hour",  "Type": "uint8", "Value": 0 },
+                { "Name": "minute", "Type": "uint8", "Value": 0 },
+                { "Name": "second", "Type": "uint8", "Value": 0 },
+                { "Name": "major", "Type": "uint8", "Value": 1 },
+                { "Name": "minor", "Type": "uint8", "Value": 0 },
+                { "Name": "patch", "Type": "uint8", "Value": 0 }
+            ]
+        },
+        {
+            "Name": "ProgramDependency",
+            "Crc": "0x6567",
+            "Data": [
+                { "Name": "callout", "Type": "function",
+                    "Value": "NULL",
+                    "Args": ["uint8_t", "uint8_t", "uint8_t"],
+                    "Return": "Std_ReturnType"  },
+                { "Name": "BLVersionMin", "Type": "struct", "Data": [
+                        { "Name": "major", "Type": "uint8", "Value": 4 },
+                        { "Name": "minor", "Type": "uint8", "Value": 0 },
+                        { "Name": "patch", "Type": "uint8", "Value": 0 }
+                    ] }
+            ]
+        }
+    ]
+  }
+  

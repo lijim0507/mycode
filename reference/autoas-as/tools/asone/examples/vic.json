@@ -1,0 +1,119 @@
+{
+  "Background": "pics/bg.png",
+  "Pointers":[
+    {
+      "Name": "speed",
+      "X" : 850,
+      "Y" : 285,
+      "Offset" : 0,
+      "Length" : 175,
+      "TailWidth" : 16,
+      "HeadWidth" : 4,
+      "Color" : "0x7453A2",
+      "Start" : 330,
+      "Range" : 240,
+      "IsClockwise" : true
+    },
+    {
+      "Name": "tacho",
+      "X" : 340,
+      "Y" : 285,
+      "Offset" : 0,
+      "Length" : 175,
+      "TailWidth" : 16,
+      "HeadWidth" : 4,
+      "Color" : "0x7453A2",
+      "Start" : 330,
+      "Range" : 240,
+      "IsClockwise" : true
+    },
+    {
+      "Name":  "temperature",
+      "X" : 134,
+      "Y" : 383,
+      "Offset" : 0,
+      "Length" : 80,
+      "TailWidth" : 10,
+      "HeadWidth" : 4,
+      "Color" : "0xD63441",
+      "Start" : 311,
+      "Range" : 100,
+      "IsClockwise" : true
+    },
+    {
+      "Name":  "fuel",
+      "X" : 1055,
+      "Y" : 383,
+      "Offset" : 0,
+      "Length" : 80,
+      "TailWidth" : 10,
+      "HeadWidth" : 4,
+      "Color" : "0xD63441",
+      "Start" : 227,
+      "Range" : 100,
+      "IsClockwise" : false
+    }
+  ],
+  "Telltales":[
+    {
+      "Name": "TPMS",
+      "X" :410,
+      "Y" :320,
+      "P" :"pics/tt_tpms.png"
+    },
+    {
+      "Name": "LowOil",
+      "X" :220,
+      "Y" :320,
+      "P" : "pics/tt_low_oil.png"
+    },
+    {
+      "Name": "TurnRight",
+      "X" :810,
+      "Y" :25,
+      "P" : "pics/tt_turn_right.png"
+    },
+    {
+      "Name": "TurnLeft",
+      "X" :340,
+      "Y" :25,
+      "P" : "pics/tt_turn_left.png"
+    },
+    {
+      "Name": "PosLamp",
+      "X" :561,
+      "Y" :25,
+      "P" : "pics/tt_poslamp.png"
+    },
+    {
+      "Name": "AutoCruise",
+      "X" :625,
+      "Y" :25,
+      "P" : "pics/tt_auto_cruise.png"
+    },
+    {
+      "Name": "HighBeam",
+      "X" :497,
+      "Y" :25,
+      "P" : "pics/tt_high_beam.png"
+    },
+    {
+      "Name": "SeatbeltDriver",
+      "X" :448,
+      "Y" :25,
+      "P" : "pics/tt_seatbelt_driver.png"
+    },
+    {
+      "Name": "SeatbeltPassenger",
+      "X" :677,
+      "Y" :25,
+      "P" : "pics/tt_seatbelt_passenger.png"
+    },
+    {
+      "Name": "Airbag",
+      "X" :725,
+      "Y" :25,
+      "P" : "pics/tt_airbag.png"
+    }
+  ]
+}

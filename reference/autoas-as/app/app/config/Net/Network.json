@@ -1,0 +1,178 @@
+{
+  "AntiTest": true,
+  "Class": "Net",
+  "Modules": [
+    {
+      "Name": "DoIp",
+      "Class": "DoIp",
+      "Discovery": "224.244.224.245:13400",
+      "EnableTLS": false,
+      "MaxConnections": 3,
+      "Targets": [
+        {
+          "Name": "P2P",
+          "Address": "0xdead"
+        },
+        {
+          "Name": "GW_P2P",
+          "Address": "0xcaaa"
+        },
+        {
+          "Name": "GW_P2A",
+          "Address": "0xcaab",
+          "Nodes": [
+            { "Name": "GW_P2A0", "Address": "0xcaa0" },
+            { "Name": "GW_P2A1", "Address": "0xcaa1" }
+          ],
+          "MultiNodes": true
+        }
+      ],
+      "Routines": [
+        {
+          "Name": "default",
+          "Number": "0x00",
+          "Targets": [
+            "P2P",
+            "GW_P2P",
+            "GW_P2A"
+          ]
+        }
+      ],
+      "Testers": [
+        {
+          "Name": "default",
+          "Address": "0xbeef",
+          "Routines": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "SomeIp",
+      "Class": "SomeIp",
+      "SD": {
+        "Hostname": "ssas",
+        "Multicast": "224.244.224.245"
+      },
+      "Structs": [
+        {
+          "Name": "Message",
+          "Data": [
+            { "Name": "buffer", "Type": "uint8_n", "Size": 2048, "VariableArray": true }
+          ]
+        }
+      ],
+      "Args": [
+        { "Name": "common-args", "Args": [ { "Name": "message", "Type": "Message" } ] }
+      ],
+      "Servers": [
+        {
+          "Name": "Service0",
+          "Service": "0x1000",
+          "Instance": "0x1000",
+          "ClientId": "0x1000",
+          "Unreliable": "30560",
+          "Methods": [
+            {
+              "Name": "Method0",
+              "MethodId": "0x1000",
+              "Tp": true,
+              "Args": "common-args",
+              "Return": "Message",
+              "Version": "0"
+            },
+            {
+              "Name": "Method2",
+              "MethodId": "0x1002",
+              "Tp": true,
+              "Args": "common-args",
+              "Return": "Message",
+              "Version": "0"
+            }
+          ],
+          "EventGroups": [
+            {
+              "Name": "EventGroup0",
+              "GroupId": "0x8000",
+              "EnableMulticast": false,
+              "Events": [
+                {
+                  "Name": "Event0",
+                  "EventId": "0x8000",
+                  "Type": "Message",
+                  "Tp": true,
+                  "TxMaxSize": 2048,
+                  "Version": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "Clients": [
+        {
+          "Name": "Service1",
+          "Service": "0x1001",
+          "Instance": "0x1001",
+          "ClientId": "0x1001",
+          "Unreliable": "30568",
+          "Methods": [
+            {
+              "Name": "Method1",
+              "MethodId": "0x1001",
+              "Args": "common-args",
+              "Return": "Message",
+              "Tp": true,
+              "TxMaxSize": 2048,
+              "RxMaxSize": 2048,
+              "Version": "0"
+            }
+          ],
+          "EventGroups": [
+            {
+              "Name": "EventGroup1",
+              "GroupId": "0x8001",
+              "EnableMulticast": false,
+              "Events": [
+                {
+                  "Name": "Event1",
+                  "EventId": "0x8001",
+                  "Type": "Message",
+                  "Tp": true,
+                  "TxMaxSize": 2048,
+                  "Version": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "SoAd",
+      "Class": "SoAd",
+      "Sockets": [
+        {
+          "Name": "UDPNM_CHL0",
+          "Type": "server",
+          "Server": "224.244.224.245:12345",
+          "Protocol": "UDP",
+          "Multicast": true,
+          "Up": "UdpNm",
+          "RxPduId": "UDPNM_RX_PID_CHL0",
+          "AutomaticSoConSetup": true
+        },
+        {
+          "Name": "MIRROR_CLIENT_0",
+          "Client": "224.244.224.245:30511",
+          "Protocol": "UDP",
+          "Multicast": true,
+          "Up": "Mirror",
+          "RxPduId": "0",
+          "Type": "client"
+        }
+      ]
+    }
+  ]
+}

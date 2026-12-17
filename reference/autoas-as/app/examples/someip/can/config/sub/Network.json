@@ -1,0 +1,86 @@
+{
+  "Class": "Net",
+  "Modules": [
+    {
+      "EnableZeroCopy": true,
+      "Name": "SomeIp",
+      "Class": "SomeIp",
+      "SD": {
+        "Hostname": "ssas",
+        "Multicast": "224.244.224.245"
+      },
+      "Structs": [
+        {
+          "Name": "CanFrame",
+          "Data": [
+            {
+              "Name": "busid",
+              "Type": "uint32",
+              "VariableArray": false
+            },
+            {
+              "Name": "canid",
+              "Type": "uint32",
+              "VariableArray": false
+            },
+            {
+              "Name": "dlc",
+              "Type": "uint8",
+              "VariableArray": false
+            },
+            {
+              "Name": "data",
+              "Type": "uint8_n",
+              "VariableArray": false,
+              "Size": 64
+            }
+          ]
+        }
+      ],
+      "Args": [],
+      "Servers": [],
+      "Clients": [
+        {
+          "Name": "CANBus",
+          "Service": "0xcaab",
+          "Instance": "0x1000",
+          "ClientId": "0x1000",
+          "Protocol": "UDP",
+          "Unreliable": 0,
+          "Methods": [],
+          "EventGroups": [
+            {
+              "Name": "CanFrame",
+              "GroupId": "0x8100",
+              "EnableMulticast": true,
+              "Multicast": {
+                "Threshold": 1,
+                "Addr": "224.244.224.245:30561"
+              },
+              "Events": [
+                {
+                  "Name": "CanFrame",
+                  "Type": "CanFrame",
+                  "EventId": "0x8100",
+                  "Tp": false,
+                  "Version": 0,
+                  "UseE2E": true,
+                  "E2E-RX": {
+                    "Profile": "P11",
+                    "DataID": 4660,
+                    "DataIDMode": "NIBBLE",
+                    "CRCOffset": 0,
+                    "CounterOffset": 8,
+                    "DataIDNibbleOffset": 12,
+                    "MaxDeltaCounter": 1
+                  }
+                }
+              ]
+            }
+          ],
+          "Fields": []
+        }
+      ]
+    }
+  ]
+}

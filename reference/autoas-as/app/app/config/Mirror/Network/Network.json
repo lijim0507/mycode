@@ -1,0 +1,20 @@
+{
+  "Class": "Net",
+  "Modules": [
+    {
+      "Name": "SoAd",
+      "Class": "SoAd",
+      "Sockets": [
+        {
+          "Name": "MIRROR_CLIENT_0",
+          "Client": "224.244.224.245:30511",
+          "Protocol": "UDP",
+          "Multicast": true,
+          "Up": "Mirror",
+          "RxPduId": "0",
+          "Type": "client"
+        }
+      ]
+    }
+  ]
+}

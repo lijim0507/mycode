@@ -1,0 +1,243 @@
+/**
+ * SSAS - Simple Smart Automotive Software
+ * Copyright (C) 2021-{{ now.year }} Parai Wang <parai@foxmail.com>
+ *
+ * Generated at {{ now.strftime("%c") }}
+ */
+
+#ifndef ARA_SOMEIP_{{ service_name | toMacro }}_SKELETON_HPP
+#define ARA_SOMEIP_{{ service_name | toMacro }}_SKELETON_HPP
+/* ================================ [ INCLUDES  ] ============================================== */
+#include "ara/com/skeleton/skeleton_base.h"
+#include "SomeIpXf_Cfg.h"
+#include "SomeIp.h"
+namespace ara {
+namespace com {
+namespace {{ service_name }} {
+using namespace ara::com;
+using namespace ara::core;
+/* ================================ [ MACROS    ] ============================================== */
+/* ================================ [ TYPES     ] ============================================== */
+{% for struct in cfg.get('Structs', []) %}
+using {{ struct['Name'] }} = {{ struct['Name'] }}_Type;
+{% endfor %}
+/* ================================ [ CLASS     ] ============================================== */
+namespace events {
+{% for eg in Service.get('EventGroups', []) %}
+{% for event in eg['Events'] %}
+{% if 'for' not in event %}
+class {{ event['Name'] }} {
+public:
+  using SampleType = {{ event | getXfCType(allStructs) }};
+
+  ara::core::Result<void> Send(const SampleType &data);
+
+  ara::core::Result<ara::com::SampleAllocateePtr<SampleType>> Allocate();
+
+  ara::core::Result<void> Send(ara::com::SampleAllocateePtr<SampleType> data);
+
+  ara::com::SubscriptionState GetSubscriptionState () const noexcept;
+
+public:
+  /* stack internal use only public APIs */
+{% if event.get('Tp', false) %}
+  Std_ReturnType OnTpCopyTxData(uint32_t requestId, SomeIp_TpMessageType *msg);
+{% endif %}
+
+private:
+  uint8_t m_payload[20 + {{ event | getTypePayloadSize(allStructs) }} + {{ GetE2EOverhead(event, 'TX') }}];
+{% if event.get('Tp', false) %}
+  bool m_payloadInUse = false;
+{% endif %}
+};
+
+{% endif %}
+{% endfor %}
+{% endfor %}
+} // namespace events
+
+namespace fields {
+{% for field in Service.get('Fields', []) %}
+class {{ field['Name'] }} {
+public:
+  using FieldType = {{ field | getXfCType(allStructs) }};
+
+{% if 'Event' in field or 'Get' in field %}
+  ara::core::Result<void> Update(const FieldType& data);
+{% endif %}
+
+{% if 'Get' in field %}
+  ara::core::Result<void> RegisterGetHandler(std::function<ara::core::Future<FieldType>()> getHandler);
+{% endif %}
+
+{% if 'Set' in field %}
+  ara::core::Result<void> RegisterSetHandler(std::function<ara::core::Future<FieldType>(const FieldType& data)> setHandler);
+{% endif %}
+
+public:
+  /* stack internal use only public APIs */
+  ara::com::ComErrc Validate();
+{% if 'Get' in field %}
+  Std_ReturnType OnGetRequest(uint32_t requestId, SomeIp_MessageType* req, SomeIp_MessageType* res);
+  Std_ReturnType OnGetAsyncRequest(uint32_t requestId, SomeIp_MessageType* res);
+{% endif %}
+{% if 'Get' in field and field.get('Tp', false) %}
+  Std_ReturnType OnGetTpCopyTxData(uint32_t requestId, SomeIp_TpMessageType *msg);
+{% endif %}
+
+{% if 'Set' in field %}
+  Std_ReturnType OnSetRequest(uint32_t requestId, SomeIp_MessageType* req, SomeIp_MessageType* res);
+  Std_ReturnType OnSetAsyncRequest(uint32_t requestId, SomeIp_MessageType* res);
+{% endif %}
+{% if 'Set' in field and field.get('Tp', false) %}
+  Std_ReturnType OnSetTpCopyRxData(uint32_t requestId, SomeIp_TpMessageType *msg);
+  Std_ReturnType OnSetTpCopyTxData(uint32_t requestId, SomeIp_TpMessageType *msg);
+{% endif %}
+{% if 'Event' in field and field.get('Tp', false) %}
+  Std_ReturnType OnEventTpCopyTxData(uint32_t requestId, SomeIp_TpMessageType *msg);
+{% endif %}
+
+private:
+{% if 'Get' in field %}
+  std::function<ara::core::Future<FieldType>()> m_getHandler = nullptr;
+  ara::core::Future<FieldType> m_futureGet;
+  FieldType m_fieldGet;
+{% if field.get('Tp', false) %}
+  uint8_t m_responseGet[20 + {{ field | getTypePayloadSize(allStructs) }} + {{ GetE2EOverhead(field, 'TX', 'Get') }}];
+{% endif %}
+  bool m_responseGetInUse = false;
+{% endif %}
+  bool m_IsValid = false;
+
+{% if 'Set' in field %}
+  std::function<ara::core::Future<FieldType>(const FieldType& data)> m_setHandler = nullptr;
+  ara::core::Future<FieldType> m_futureSet;
+  FieldType m_fieldSet;
+{% if field.get('Tp', false) %}
+  uint8_t m_requestSet[{{ field | getTypePayloadSize(allStructs) }} + {{ GetE2EOverhead(field, 'RX', 'Set') }}];
+  uint8_t m_responseSet[20 + {{ field | getTypePayloadSize(allStructs) }} + {{ GetE2EOverhead(field, 'TX', 'Set') }}];
+{% endif %}
+  bool m_responseSetInUse = false;
+{% endif %}
+
+{% if 'Event' in field %}
+  uint8_t m_payload[20 + {{ field | getTypePayloadSize(allStructs) }} + {{ GetE2EOverhead(field, 'TX', 'Event') }}];
+  bool m_payloadInUse = false;
+{% endif %}
+};
+
+{% endfor %}
+} // namespace fields
+
+class {{ service_name }}Skeleton {
+public:
+{% for method in Service.get('Methods', []) %}
+{% if 'for' not in method %}
+{% for utype in method._used_types %}
+  using {{ utype }} = {{ utype | getXfCType(allStructs) }};
+{% endfor %}
+{% endif %}
+{% endfor %}
+  {{ service_name }}Skeleton(
+    const ara::com::InstanceIdentifier &instanceId,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent);
+
+  static ara::core::Result<{{ service_name }}Skeleton> Create(
+    const ara::com::InstanceIdentifier &instanceID,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent) noexcept;
+
+  {{ service_name }}Skeleton(
+    ara::com::InstanceIdentifierContainer instanceIds,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent);
+
+  static ara::core::Result<{{ service_name }}Skeleton> Create(
+    const ara::com::InstanceIdentifierContainer &instanceIDs,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent) noexcept;
+
+  {{ service_name }}Skeleton(
+    ara::core::InstanceSpecifier instanceSpec,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent);
+
+  static ara::core::Result<{{ service_name }}Skeleton> Create(
+    const ara::core::InstanceSpecifier &instanceSpec,
+    ara::com::MethodCallProcessingMode mode = ara::com::MethodCallProcessingMode::kEvent) noexcept;
+
+  {{ service_name }}Skeleton(const {{ service_name }}Skeleton &other) = delete;
+
+  {{ service_name }}Skeleton &operator=(const {{ service_name }}Skeleton &other) = delete;
+
+  ~{{ service_name }}Skeleton();
+
+  ara::core::Result<void> OfferService();
+
+  void StopOfferService();
+
+  bool ProcessNextMethodCall();
+
+public:
+{% for eg in Service.get('EventGroups', []) %}
+{% for event in eg['Events'] %}
+{% if 'for' not in event %}
+  events::{{ event['Name'] }} {{ event['Name'] }};
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+{% for method in Service.get('Methods', []) %}
+{% if 'for' not in method %}
+{% set UsedTypes = [] %}
+{% set ReturnType = method.get('Return', 'void') %}
+{% if ReturnType != 'void' %}
+{% set _ = UsedTypes.append(ReturnType) %}
+{% endif %}
+{% if 'Args' in method %}
+{% set args = GetArgs(cfg, method['Args']) %}
+{% for arg in args %}
+{% if arg['Type'] not in UsedTypes %}
+{% set _ = UsedTypes.append(arg['Type']) %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% for utype in UsedTypes %}
+  using {{ utype }} = {{ utype | getXfCType(allStructs) }};
+{% endfor %}
+{% endif %}
+{% endfor %}
+
+{% for method in Service.get('Methods', []) %}
+{% if 'for' not in method %}
+{% set args_list = [] %}
+{% if 'Args' in method %}
+{% set args = GetArgs(cfg, method['Args']) %}
+{% for arg in args %}
+{% set _ = args_list.append('const ' ~ arg['Type'] ~ ' &' ~ arg['Name']) %}
+{% endfor %}
+{% endif %}
+{% set args_str = args_list | join(', ') %}
+  virtual ara::core::Future<{{ method.get('Return', 'void') }}> {{ method['Name'] }}({{ args_str }}) = 0;
+{% endif %}
+{% endfor %}
+
+{% for field in Service.get('Fields', []) %}
+  fields::{{ field['Name'] }} {{ field['Name'] }};
+{% endfor %}
+
+  void OnConnect(uint16_t conId, boolean isConnected);
+
+private:
+  void ThreadRxCtrl(uint16_t conId);
+private:
+  ara::com::MethodCallProcessingMode m_mode;
+  bool m_stop[{{ Service.get('listen', 1) }}] = {{ '{' }}false{{ '}' }};
+  std::thread m_thRxCtrl[{{ Service.get('listen', 1) }}];
+  uint8_t m_rxBuf[{{ Service.get('listen', 1) }}][{{ MaxPayloadSize }}+32];
+  SomeIp_CtrlRxBufferType m_ctrlRxBuf[{{ Service.get('listen', 1) }}];
+};
+/* ================================ [ DECLARES  ] ============================================== */
+/* ================================ [ DATAS     ] ============================================== */
+/* ================================ [ LOCALS    ] ============================================== */
+/* ================================ [ FUNCTIONS ] ============================================== */
+} // namespace {{ service_name }}
+} // namespace com
+} // namespace ara
+#endif /* ARA_SOMEIP_{{ service_name | toMacro }}_SKELETON_HPP */

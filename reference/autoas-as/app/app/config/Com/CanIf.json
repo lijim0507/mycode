@@ -1,0 +1,58 @@
+{
+  "Class": "CanIf",
+  "RxPacketPoolSize": 8,
+  "RxPacketDataSize": 64,
+  "TxPacketPoolSize": 8,
+  "TxPacketDataSize": 64,
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Me": "AS",
+      "Dbc": "CAN0.dbc",
+      "RxPdus": [
+        { "Name": "P2P_RX", "Id": "0x731", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "P2A_RX", "Id": "0x7DF", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "OSEKNM0_RX", "Id": "0x400", "Mask": "0x700", "Hoh": 0, "Up": "OsekNm", "UseMask": true },
+        { "Name": "CANNM0_RX", "Id": "0x500", "Mask": "0x700", "Hoh": 0, "Up": "CanNm", "UseMask": true },
+        { "Name": "CANTSYN_RX", "Id": "0x100", "Hoh": 0, "Up": "CanTSyn" },
+        { "Name": "XCP_ON_CAN_RX", "Id": "0x7A0", "Hoh": 0, "Up": "Xcp" },
+        { "Name": "FW_CAN0_SECOC_MSG1_RX", "Id": "0x89", "Hoh": 0, "Up": "SecOC" }
+      ],
+      "TxPdus": [
+        { "Name": "P2P_TX", "Id": "0x732", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "P2A_TX", "Id": "0x732", "Hoh": 0, "Up": "CanTp" },
+        { "Name": "OSEKNM0_TX", "Id": "0x400", "Dynamic": true, "Hoh": 0, "Up": "OsekNm" },
+        { "Name": "CANNM0_TX", "Id": "0x500", "Dynamic": true, "Hoh": 0, "Up": "CanNm" },
+        { "Name": "CANTSYN_TX", "Id": "0x100", "Hoh": 0, "Up": "CanTSyn" },
+        { "Name": "XCP_ON_CAN_TX", "Id": "0x7B0", "Hoh": 0, "Up": "Xcp" },
+        { "Name": "FW_CAN0_SECOC_MSG0_TX", "Id": "0x99", "Hoh": 0, "Up": "SecOC" }
+      ],
+      "Ignore": ["CanNmUserData"],
+      "E2E": [ "RxMsgAbsInfo", "TxMsgTime" ],
+      "UseDbc": true
+    },
+    {
+      "Name": "CAN1",
+      "Me": "AS",
+      "Dbc": "CAN0.dbc",
+      "RxPdus": [
+        { "Name": "P2A_FW_RX", "Id": "0x7EF", "Hoh": 1, "Up": "CanTp" },
+        { "Name": "CANNM1_RX", "Id": "0x500", "Mask": "0x700", "Hoh": 1, "Up": "CanNm", "UseMask": true }
+      ],
+      "TxPdus": [
+        { "Name": "P2A_FW_TX", "Id": "0x742", "Hoh": 1, "Up": "CanTp" },
+        { "Name": "CANNM1_TX", "Id": "0x500", "Dynamic": true, "Hoh": 1, "Up": "CanNm" }
+      ],
+      "Ignore": ["CanNmUserData"],
+      "UseDbc": true
+    },
+    {
+      "Name": "CAN2",
+      "Me": "AS",
+      "RxPdus": [],
+      "TxPdus": [
+        { "Name": "MIRROR_TX", "Id": "0x300", "Dynamic": true, "Hoh": 2, "Up": "PduR" }
+      ]
+    }
+  ]
+}

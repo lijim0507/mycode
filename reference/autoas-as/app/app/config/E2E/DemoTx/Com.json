@@ -1,0 +1,26 @@
+{
+  "Class": "Com",
+  "E2E": "E2E.json",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Network": "CAN",
+      "Device": "simulator_v2",
+      "Port": 0,
+      "Baudrate": 500000,
+      "Me": "AS",
+      "EnableMessageTxCallout": true,
+      "Messages": [
+        {
+          "Name": "MSG_TIME", "Id": "0x123", "Dlc": 8,
+          "Node": "AS", "CycleTime": 1000,
+          "Signals": [
+            { "Name": "Seconds", "Start": 39, "Size": 32, "Endian": "big",
+              "Sign": "+", "Factor": 1, "Offset": 0, "Min": 0, "Max": 4294967295, "Node": [ "Other"] }
+          ]
+        }
+      ],
+      "E2E": [ { "Name": "MSG_TIME", "Profile": "P11" } ]
+    }
+  ]
+}

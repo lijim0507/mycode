@@ -1,0 +1,31 @@
+{
+  "Class": "PduR",
+  "Routines": [
+    {
+      "Name": "P2P_RX",
+      "From": "DoIP",
+      "To": "Dcm"
+    },
+    {
+      "Name": "P2P_TX",
+      "From": "Dcm",
+      "To": "DoIP"
+    },
+    {
+      "Name": "CAN_BL_RX",
+      "From": "DoIP",
+      "To": "CanTp",
+      "DestBufferSize": 4096,
+      "UseDestBuffer": true,
+      "DestBufferType": "private"
+    },
+    {
+      "Name": "CAN_BL_TX",
+      "From": "CanTp",
+      "To": "DoIP",
+      "DestBufferSize": 4096,
+      "UseDestBuffer": true,
+      "DestBufferType": "private"
+    }
+  ]
+}

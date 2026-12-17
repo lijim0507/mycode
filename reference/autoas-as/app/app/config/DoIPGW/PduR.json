@@ -1,0 +1,33 @@
+{
+  "Class": "PduR",
+  "Routines": [
+    {
+      "Name": "PT_CANFD_E001_RX",
+      "From": "DoIP",
+      "To": "CanTp",
+      "Dest": "PT_CANFD_E001_RX",
+      "DestBuffer": "FUNC_BUF",
+      "Destinations": [
+        { "To": "CanTp", "Name": "CL1_E001_RX" }
+      ],
+      "UseDest": true,
+      "UseDestBuffer": true,
+      "DestBufferType": "shared"
+    },
+    { "Name": "PT_CANFD_E001_TX", "From": "CanTp", "To": "DoIP" },
+    { "Name": "CL1_E001_TX",      "From": "CanTp", "To": "DoIP" },
+
+    { "Name": "PT_CANFD_004A_RX", "From": "DoIP", "To": "CanTp" },
+    { "Name": "PT_CANFD_004A_TX", "From": "CanTp", "To": "DoIP" },
+    { "Name": "BD_CANFD_0053_RX", "From": "DoIP", "To": "CanTp" },
+    { "Name": "BD_CANFD_0053_TX", "From": "CanTp", "To": "DoIP" },
+    { "Name": "CL1_0757_RX", "From": "DoIP", "To": "CanTp" },
+    { "Name": "CL1_0757_TX", "From": "CanTp", "To": "DoIP" }
+  ],
+  "Buffers": [ { "Name": "FUNC_BUF", "Size": 4096 } ],
+  "Memory": [
+    { "Name": "large",  "Size": 4096, "Number": 2 },
+    { "Name": "middle", "Size": 1400, "Number": 8 },
+    { "Name": "small",  "Size": 128,  "Number": 32 }
+  ]
+}

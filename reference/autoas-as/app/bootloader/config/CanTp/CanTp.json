@@ -1,0 +1,14 @@
+{
+  "Class": "CanTp",
+  "Channels": [
+    {
+      "Name": "P2P",
+      "LinkLayerDataLength": 64
+    },
+    {
+      "Name": "P2A",
+      "ComType": "FUNCTIONAL",
+      "LinkLayerDataLength": 64
+    }
+  ]
+}

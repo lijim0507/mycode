@@ -1,0 +1,52 @@
+{
+  "Class": "Net",
+  "Modules": [
+    {
+      "Name": "SomeIp",
+      "Class": "SomeIp",
+      "SD": {
+        "Hostname" : "ssas",
+        "Multicast" : "224.244.224.245"
+      },
+      "Structs": [
+        {
+          "Name": "Vector",
+          "Data": [
+            { "Name": "number", "Type": "uint8_n", "VariableArray": true, "Size": 2048 }
+          ]
+        },
+        {
+          "Name": "Result",
+          "Data": [
+            { "Name": "ercd", "Type": "uint8" },
+            { "Name": "summary", "Type": "uint32" },
+            { "Name": "number", "Type": "uint8_n", "VariableArray": true, "Size": 2048 }
+          ]
+        }
+      ],
+      "Args": [
+        { "Name": "add-args", "Args": [ { "Name": "A", "Type": "Vector" }, { "Name": "B", "Type": "Vector" } ] }
+      ],
+      "Clients": [
+        {
+          "Name": "Math",
+          "Service": "0xadda",
+          "Instance": "0x1001",
+          "ClientId": "0x1001",
+          "Protocol": "TCP",
+          "Methods": [
+            {
+              "Name" : "add",
+              "MethodId" : "0x0add",
+              "Args": "add-args",
+              "Return": "Result",
+              "Tp": true,
+              "Version" : "0"
+            }
+          ],
+          "EventGroups": []
+        }
+      ]
+    }
+  ]
+}

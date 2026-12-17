@@ -1,0 +1,94 @@
+{
+    "Class": "NvM",
+    "Target": "Fee",
+    "Blocks": [
+        {
+            "Name": "Dem_NvmEventStatusRecord{}",
+            "Repeat": 8,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "status", "Type": "uint8", "Default": "0x50" },
+                { "Name": "testFailedCounter", "Type": "uint8", "Default": 0 }
+            ]
+        },
+        {
+            "Name": "Dem_NvmPrimaryDtcStatusRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "status", "Type": "uint8", "Default": "0x50" },
+                { "Name": "faultOccuranceCounter", "Type": "uint8", "Default": 0 },
+                { "Name": "agingCounter", "Type": "uint8", "Default": 0 },
+                { "Name": "agedCounter", "Type": "uint8", "Default": 0 }
+            ]
+        },
+        {
+            "Name": "Dem_NvmPrimaryFreezeFrameRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Type": "uint16", "Default": "0xFFFF" },
+                { "Name": "record{}", "Repeat": 2, "Type": "uint8_n", "Size": 13, "Default": "[[0xFF]*13, [0xFF]*13]" }
+            ]
+        },
+        {
+            "Name": "Dem_NvmPrimaryExtendedDataRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Type": "uint16", "Default": "0xFFFF" },
+                { "Name": "record",  "Type": "uint8_n", "Size": 4, "Default": "[0xFF]*4" }
+            ]
+        },
+        {
+            "Name": "Dem_NvmMirrorDtcStatusRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "status", "Type": "uint8", "Default": "0x50" },
+                { "Name": "faultOccuranceCounter", "Type": "uint8", "Default": 0 },
+                { "Name": "agingCounter", "Type": "uint8", "Default": 0 },
+                { "Name": "agedCounter", "Type": "uint8", "Default": 0 }
+            ]
+        },
+        {
+            "Name": "Dem_NvmMirrorFreezeFrameRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Type": "uint16", "Default": "0xFFFF" },
+                { "Name": "record{}", "Repeat": 2, "Type": "uint8_n", "Size": 13, "Default": "[[0xFF]*13, [0xFF]*13]" }
+            ]
+        },
+        {
+            "Name": "Dem_NvmMirrorExtendedDataRecord{}",
+            "Repeat": 6,
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Type": "uint16", "Default": "0xFFFF" },
+                { "Name": "record", "Type": "uint8_n", "Size": 4, "Default": "[0xFF]*4" }
+            ]
+        },
+        {
+            "Name": "Dcm_NvmSecurityAccess",
+            "NumberOfWriteCycles": 10000,
+            "Data": [
+                { "Name": "AttemptCounter", "Type": "uint8", "Default": "0" }
+            ]
+        },
+        {
+            "Name": "Dem_NvmDtcFailedOrderQueue",
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Repeat": 12, "Type": "uint16", "Default": "[0xFFFF]*12" }
+            ]
+        },
+        {
+            "Name": "Dem_NvmDtcConfirmedOrderQueue",
+            "NumberOfWriteCycles": 100000,
+            "Data": [
+                { "Name": "DtcId", "Repeat": 6, "Type": "uint16", "Default": "[0xFFFF]*6" }
+            ]
+        }
+    ]
+}

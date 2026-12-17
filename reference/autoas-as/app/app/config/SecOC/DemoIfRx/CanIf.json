@@ -1,0 +1,13 @@
+{
+  "Class": "CanIf",
+  "Networks": [
+    {
+      "Name": "CAN0",
+      "Me": "AS",
+      "RxPdus": [
+        { "Name": "FW_CAN0_SECOC_MSG_RX", "Id": "0x99", "Hoh": 0, "Up": "SecOC" }
+      ],
+      "TxPdus": []
+    }
+  ]
+}

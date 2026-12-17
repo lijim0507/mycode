@@ -1,0 +1,21 @@
+{
+  "Class": "CanTp",
+  "Channels": [
+    {
+      "Name": "P2P"
+    },
+    {
+      "Name": "P2A",
+      "ComType": "FUNCTIONAL"
+    },
+    {
+      "Name": "P2A_FW",
+      "ComType": "FUNCTIONAL"
+    }
+  ],
+  "BackupChannels": [
+    {
+      "Name": "FW_CAN0_SECOC_MSG0"
+    }
+  ]
+}
