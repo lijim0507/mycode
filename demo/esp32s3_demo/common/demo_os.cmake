@@ -27,6 +27,7 @@ set(DEMO_OS_SRCS
     "${DEMO_OS_ROOT}/${DEMO_OS}/os_time.c"
     "${DEMO_OS_ROOT}/${DEMO_OS}/os_critical.c"
     "${DEMO_OS_ROOT}/${DEMO_OS}/os_common.c"
+    "${DEMO_OS_ROOT}/${DEMO_OS}/os_task.c"
 )
 set(DEMO_OS_INCLUDE_DIR
     "${DEMO_OS_REPO_ROOT}/framework/include"

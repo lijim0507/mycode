@@ -769,6 +769,11 @@
               <FileType>1</FileType>
               <FilePath>../../../platform/os/baremetal/os_common.c</FilePath>
             </File>
+            <File>
+              <FileName>os_task.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_task.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
