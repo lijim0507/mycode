@@ -39,7 +39,7 @@ extern "C" {
 /**
  * @brief  按键编号
  * @note   新增按键时在此追加枚举值，并由 app 的 key_cfg_t 表提供有效电平、
- *         回调，platform/<vendor>/<series>/key/ 下的平台实现提供引脚；port 漏配某个编号会由
+ *         回调，platform/mcu/<vendor>/<series>/key/ 下的平台实现提供引脚；port 漏配某个编号会由
  *         key_init() 返回错误，不会静默失效。
  */
 typedef enum {

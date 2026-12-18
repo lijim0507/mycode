@@ -53,7 +53,7 @@ typedef struct {
 /**
  * @brief  获取当前平台的 SWI2C 硬件驱动实例
  * @return 驱动实例指针，调用失败返回 NULL
- * @note   每个平台的实现在 platform/<vendor>/<series>/ 下，提供各自的 GPIO 位带实现，core 层通过此接口获取。
+ * @note   每个平台的实现在 platform/mcu/<vendor>/<series>/ 下，提供各自的 GPIO 位带实现，core 层通过此接口获取。
  */
 const swi2c_driver_t *swi2c_port_get_driver(void);
 

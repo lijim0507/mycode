@@ -26,7 +26,7 @@ extern "C" {
  *
  * 用按键配置表初始化 Key，起一个 1 ms 周期的任务调用 key_scan()；每个按键在
  * 配置表中各自注册一个回调，所有事件都从回调的 event 参数分支处理并打印。
- * 演示用引脚见 platform/esp32/esp32s3/key/esp32_key_port.c 的引脚表（默认 GPIO4/1/2，
+ * 演示用引脚见 platform/mcu/esp32/esp32s3/key/esp32_key_port.c 的引脚表（默认 GPIO4/1/2，
  * 低有效、内部上拉），有效电平由 demo 的配置表提供。
  *
  * @return 0 成功；-1 key_init 失败；-2 任务创建失败

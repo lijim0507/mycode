@@ -777,7 +777,7 @@
             <File>
               <FileName>os_baremetal_port.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../../../platform/stm32/stm32f1/os/os_baremetal_port.c</FilePath>
+              <FilePath>../../../platform/mcu/stm32/stm32f1/os/os_baremetal_port.c</FilePath>
             </File>
           </Files>
         </Group>
