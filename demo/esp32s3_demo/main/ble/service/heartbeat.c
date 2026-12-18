@@ -13,8 +13,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "os/os_time.h"
 
 #include "host/ble_gatt.h"
 #include "host/ble_uuid.h"
@@ -174,7 +173,7 @@ void heartbeat_on_subscribe(uint16_t attr_handle, bool indicate_enabled)
 /**
  * @brief 心率模拟任务，每秒刷新一次心率并在已订阅时发送指示
  *
- * @param param 未使用，为满足 xTaskCreate 的函数签名而保留
+ * @param param 未使用，为满足 OS 任务入口函数签名而保留
  */
 void heartbeat_task(void *param)
 {
@@ -192,7 +191,7 @@ void heartbeat_task(void *param)
 
         heartbeat_send_indication();
 
-        vTaskDelay(pdMS_TO_TICKS(HEARTBEAT_TASK_PERIOD_MS));
+        os_time_delay_ms(HEARTBEAT_TASK_PERIOD_MS);
     }
 }
 

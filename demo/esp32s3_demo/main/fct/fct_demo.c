@@ -8,11 +8,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
 #include "driver/gpio.h"
 #include "esp_log.h"
+
+#include "os/os_task.h"
+#include "os/os_time.h"
 
 #include "fct.h"
 
@@ -174,8 +174,14 @@ int fct_demo_start(void)
     }
 
     /* 按键任务独立高频扫描，避免快照周期下按键响应迟钝；它不调用 fct_xxx */
-    if (xTaskCreate(fct_demo_button_task, "fct_key", FCT_DEMO_TASK_STACK, NULL,
-                    FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
+    os_task_config_t key_task_cfg = {
+        .name = "fct_key",
+        .entry = fct_demo_button_task,
+        .arg = NULL,
+        .stack_size = FCT_DEMO_TASK_STACK,
+        .priority = FCT_DEMO_TASK_PRIO,
+    };
+    if (os_task_create(&key_task_cfg) != EF_OK)
     {
         ESP_LOGE(TAG, "create fct key task failed");
         fct_deinit();
@@ -183,8 +189,14 @@ int fct_demo_start(void)
     }
 
     /* 快照任务按 FCT_SNAP_PERIOD_MS 调用 fct_poll()，同时逐步推进模拟测试 */
-    if (xTaskCreate(fct_demo_snap_task, "fct_snap", FCT_DEMO_TASK_STACK, NULL,
-                    FCT_DEMO_TASK_PRIO, NULL) != pdPASS)
+    os_task_config_t snap_task_cfg = {
+        .name = "fct_snap",
+        .entry = fct_demo_snap_task,
+        .arg = NULL,
+        .stack_size = FCT_DEMO_TASK_STACK,
+        .priority = FCT_DEMO_TASK_PRIO,
+    };
+    if (os_task_create(&snap_task_cfg) != EF_OK)
     {
         ESP_LOGE(TAG, "create fct snap task failed");
         fct_deinit();
@@ -413,7 +425,7 @@ static void fct_demo_button_task(void *param)
 
     for (;;)
     {
-        vTaskDelay(pdMS_TO_TICKS(FCT_DEMO_KEY_PERIOD_MS));
+        os_time_delay_ms(FCT_DEMO_KEY_PERIOD_MS);
         g_now_ms += FCT_DEMO_KEY_PERIOD_MS;
 
         fct_demo_button_scan();
@@ -438,7 +450,7 @@ static void fct_demo_snap_task(void *param)
 
     for (;;)
     {
-        vTaskDelay(pdMS_TO_TICKS(FCT_SNAP_PERIOD_MS));
+        os_time_delay_ms(FCT_SNAP_PERIOD_MS);
 
         /* 先推进一个动作 */
         if (g_round_active)

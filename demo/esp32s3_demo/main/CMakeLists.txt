@@ -82,6 +82,7 @@ idf_component_register(
 
 target_include_directories(${COMPONENT_LIB} PRIVATE
     ${DEMO_INC_DIRS}
+    "${DEMO_FRAMEWORK_ROOT}/include"
     "${DEMO_BLE_DIR}"
     "${DEMO_BLE_DIR}/stack"
     "${DEMO_BLE_DIR}/service"

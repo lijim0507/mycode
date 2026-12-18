@@ -46,7 +46,8 @@ extern "C" {
  * 典型用法：
  *
  *   ble_init();                                   // 协议栈 + GAP + GATT 服务
- *   xTaskCreate(ble_task, ...);                   // 宿主任务
+ *   os_task_config_t cfg = { ... };
+ *   os_task_create(&cfg);                         // 宿主任务
  */
 
 /**
@@ -63,9 +64,9 @@ int  ble_init(void);
 /**
  * @brief 协议栈宿主任务，内部进入 nimble_port_run() 后不再返回
  *
- * 由调用方用 xTaskCreate 创建，必须在 ble_init() 之后。
+ * 由应用层通过 os_task_create() 创建，必须在 ble_init() 之后。
  *
- * @param param 未使用，为满足 xTaskCreate 的函数签名而保留
+ * @param param 未使用，为满足 OS 任务入口函数签名而保留
  */
 void ble_task(void *param);
 

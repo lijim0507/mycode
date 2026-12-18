@@ -70,9 +70,9 @@ void heartbeat_on_subscribe(uint16_t attr_handle, bool indicate_enabled);
 /**
  * @brief 心率模拟任务，每秒刷新一次心率并在已订阅时发送指示
  *
- * 由 main.c 用 xTaskCreate 创建。
+ * 由 main.c 通过 os_task_create() 创建。
  *
- * @param param 未使用，为满足 xTaskCreate 的函数签名而保留
+ * @param param 未使用，为满足 OS 任务入口函数签名而保留
  */
 void heartbeat_task(void *param);
 

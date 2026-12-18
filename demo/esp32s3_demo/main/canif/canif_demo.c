@@ -7,11 +7,11 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
 #include "esp_log.h"
 #include "esp_timer.h"
+
+#include "os/os_task.h"
+#include "os/os_time.h"
 
 #include "canif.h"
 #include "canif_port.h"
@@ -143,8 +143,14 @@ int canif_demo_start(void)
         return -1;
     }
 
-    if (xTaskCreate(canif_demo_task, "canif_demo", CANIF_DEMO_TASK_STACK,
-                    NULL, CANIF_DEMO_TASK_PRIO, NULL) != pdPASS)
+    os_task_config_t task_cfg = {
+        .name = "canif_demo",
+        .entry = canif_demo_task,
+        .arg = NULL,
+        .stack_size = CANIF_DEMO_TASK_STACK,
+        .priority = CANIF_DEMO_TASK_PRIO,
+    };
+    if (os_task_create(&task_cfg) != EF_OK)
     {
         ESP_LOGE(TAG, "create canif demo task failed");
         (void)canif_set_controller_mode(&g_canif, CANIF_CONTROLLER_STOPPED);
@@ -184,7 +190,7 @@ static void canif_demo_task(void *param)
 
     for (;;)
     {
-        vTaskDelay(pdMS_TO_TICKS(CANIF_DEMO_TICK_MS));
+        os_time_delay_ms(CANIF_DEMO_TICK_MS);
         g_now_ms += CANIF_DEMO_TICK_MS;
 
         uds_poll();

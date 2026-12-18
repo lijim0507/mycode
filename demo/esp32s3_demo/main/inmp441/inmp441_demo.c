@@ -4,12 +4,13 @@
 #include "inmp441_demo.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
 #include "esp_log.h"
+
+#include "os/os_task.h"
+#include "os/os_time.h"
 
 #include "inmp441.h"
 
@@ -51,8 +52,14 @@ int inmp441_demo_start(void)
         return -1;
     }
 
-    if (xTaskCreate(inmp441_demo_task, "inmp441", INMP441_DEMO_TASK_STACK, NULL,
-                    INMP441_DEMO_TASK_PRIO, NULL) != pdPASS)
+    os_task_config_t task_cfg = {
+        .name = "inmp441",
+        .entry = inmp441_demo_task,
+        .arg = NULL,
+        .stack_size = INMP441_DEMO_TASK_STACK,
+        .priority = INMP441_DEMO_TASK_PRIO,
+    };
+    if (os_task_create(&task_cfg) != EF_OK)
     {
         ESP_LOGE(TAG, "create inmp441 task failed");
         inmp441_deinit();
@@ -98,13 +105,13 @@ static void inmp441_demo_task(void *param)
         if (rc != 0)
         {
             ESP_LOGW(TAG, "read failed: %d, got=%lu", rc, (unsigned long)got);
-            vTaskDelay(pdMS_TO_TICKS(INMP441_DEMO_ERROR_DELAY_MS));
+            os_time_delay_ms(INMP441_DEMO_ERROR_DELAY_MS);
             continue;
         }
 
         if (got == 0)
         {
-            vTaskDelay(pdMS_TO_TICKS(INMP441_DEMO_ERROR_DELAY_MS));
+            os_time_delay_ms(INMP441_DEMO_ERROR_DELAY_MS);
             continue;
         }
 

@@ -3,12 +3,13 @@
 /****************************************************************************/
 #include "key_demo.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
 #include "esp_log.h"
+
+#include "os/os_task.h"
+#include "os/os_time.h"
 
 #include "key.h"
 
@@ -64,8 +65,14 @@ int key_demo_start(void)
         return -1;
     }
 
-    if (xTaskCreate(key_demo_task, "key_demo", KEY_DEMO_TASK_STACK, NULL,
-                    KEY_DEMO_TASK_PRIO, NULL) != pdPASS)
+    os_task_config_t task_cfg = {
+        .name = "key_demo",
+        .entry = key_demo_task,
+        .arg = NULL,
+        .stack_size = KEY_DEMO_TASK_STACK,
+        .priority = KEY_DEMO_TASK_PRIO,
+    };
+    if (os_task_create(&task_cfg) != EF_OK)
     {
         ESP_LOGE(TAG, "create key task failed");
         return -2;
@@ -154,21 +161,17 @@ static void key_demo_down_cb(key_id_t id, key_event_t event, void *user_data)
 }
 
 /**
- * @brief 1 ms 周期调用 key_scan()
+ * @brief 循环调用 key_scan()，每次间隔 KEY_DEMO_SCAN_MS 毫秒
  * @param param 未使用
  */
 static void key_demo_task(void *param)
 {
-    TickType_t last_wake;
-
     (void)param;
-
-    last_wake = xTaskGetTickCount();
 
     for (;;)
     {
         key_scan();
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(KEY_DEMO_SCAN_MS));
+        os_time_delay_ms(KEY_DEMO_SCAN_MS);
     }
 }
 

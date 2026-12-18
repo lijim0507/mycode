@@ -1,10 +1,11 @@
 /****************************************************************************/
 /*                              Includes                                    */
 /****************************************************************************/
+#include <stddef.h>
+
 #include "esp_log.h"
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "os/os_task.h"
 
 #include "ble.h"
 #include "canif_demo.h"
@@ -72,15 +73,27 @@ void app_main(void)
     }
 
     /* 服务已注册完成，现在才启动协议栈宿主任务 */
-    if (xTaskCreate(ble_task, "NimBLE Host", APP_BLE_HOST_STACK,
-                    NULL, APP_BLE_HOST_PRIO, NULL) != pdPASS)
+    os_task_config_t ble_task_cfg = {
+        .name = "NimBLE Host",
+        .entry = ble_task,
+        .arg = NULL,
+        .stack_size = APP_BLE_HOST_STACK,
+        .priority = APP_BLE_HOST_PRIO,
+    };
+    if (os_task_create(&ble_task_cfg) != EF_OK)
     {
         ESP_LOGE(APP_TAG, "create nimble host task failed");
         return;
     }
 
-    if (xTaskCreate(heartbeat_task, "Heart Rate", APP_HB_STACK,
-                    NULL, APP_HB_PRIO, NULL) != pdPASS)
+    os_task_config_t hb_task_cfg = {
+        .name = "Heart Rate",
+        .entry = heartbeat_task,
+        .arg = NULL,
+        .stack_size = APP_HB_STACK,
+        .priority = APP_HB_PRIO,
+    };
+    if (os_task_create(&hb_task_cfg) != EF_OK)
     {
         ESP_LOGE(APP_TAG, "create heartbeat task failed");
     }

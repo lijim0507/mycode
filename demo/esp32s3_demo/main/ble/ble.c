@@ -14,8 +14,7 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "os/os_task.h"
 
 #include "host/ble_hs.h"
 #include "nimble/nimble_port.h"
@@ -111,7 +110,7 @@ int ble_init(void)
 /**
  * @brief 协议栈宿主任务，内部进入 nimble_port_run() 后不再返回
  *
- * @param param 未使用，为满足 xTaskCreate 的函数签名而保留
+ * @param param 未使用，为满足 OS 任务入口函数签名而保留
  */
 void ble_task(void *param)
 {
@@ -122,7 +121,7 @@ void ble_task(void *param)
     /* 不返回，直到有人调用 nimble_port_stop() */
     nimble_port_run();
 
-    vTaskDelete(NULL);
+    (void)os_task_delete_current();
 }
 
 /****************************************************************************/

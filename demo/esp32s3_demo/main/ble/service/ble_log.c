@@ -4,12 +4,12 @@
 #include "ble_log.h"
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #include "esp_log.h"
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
+#include "os/os_mutex.h"
 
 #include "host/ble_att.h"
 #include "host/ble_gatt.h"
@@ -52,7 +52,7 @@ static uint16_t g_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static bool     g_notify_enabled;
 
 /* 一行日志的分片必须连续，否则多任务同时写会把分片交错 */
-static SemaphoreHandle_t g_send_mutex;
+static os_mutex_t g_send_mutex;
 
 static const char g_level_chars[] = {' ', 'E', 'W', 'I', 'D', 'V'};
 
@@ -117,10 +117,11 @@ int ble_log_init(void)
         return 0;
     }
 
-    if (!g_send_mutex)
+    if (g_send_mutex.handle == NULL)
     {
-        g_send_mutex = xSemaphoreCreateMutex();
-        if (!g_send_mutex)
+        ef_err_t mutex_ret = os_mutex_create(&g_send_mutex);
+        /* 发送互斥量创建失败会影响 BLE 日志分片，初始化直接失败。 */
+        if (mutex_ret != EF_OK)
         {
             ESP_LOGE(TAG, "create send mutex failed");
             return -2;
@@ -381,12 +382,12 @@ static void ble_log_send(const char *data, uint16_t len)
     }
     chunk_max -= BLE_LOG_ATT_HEADER_LEN;
 
-    if (!g_send_mutex)
+    if (g_send_mutex.handle == NULL)
     {
         return;
     }
 
-    if (xSemaphoreTake(g_send_mutex, portMAX_DELAY) != pdTRUE)
+    if (os_mutex_lock(&g_send_mutex, OS_WAIT_FOREVER) != EF_OK)
     {
         return;
     }
@@ -409,7 +410,7 @@ static void ble_log_send(const char *data, uint16_t len)
         offset += chunk_len;
     }
 
-    xSemaphoreGive(g_send_mutex);
+    (void)os_mutex_unlock(&g_send_mutex);
 }
 
 /****************************************************************************/
