@@ -44,10 +44,11 @@
   平台 port 现状以 `README.md` 的模块表、模块 `port/` 接口头和 `platform/` 实现为准。
 - **共享接口与示例分离。** SPI/I2C/UART/CAN 共享接口头在 `framework/include/`，`.c` 移植
   模板在 `examples/port_examples/`；模块集成示例和 service-table 参考代码在 `examples/`，
-  它们都不是 `modules/` 下的模块。`platform/` 存放已有平台 port 实现，模块 `port/` 只保留
-  接口头和 getter 声明；当前 STM32F1 demo 仍只接入 `utility`。`framework/include/` 还包含
-  `ef_error.h` 和 `os/` 下的 OS 抽象接口；FreeRTOS 实现已在 `platform/os/freertos/` 并接入
-  ESP32 demo，baremetal 实现已在 `platform/os/baremetal/` 并接入 STM32F1 demo。
+  它们都不是 `modules/` 下的模块。`platform/mcu/` 存放已有 MCU 平台 port 实现，
+  `platform/os/` 存放 OS 适配；模块 `port/` 只保留接口头和 getter 声明；当前 STM32F1 demo
+  仍只接入 `utility`。`framework/include/` 还包含 `ef_error.h` 和 `os/` 下的 OS 抽象接口；
+  FreeRTOS 实现已在 `platform/os/freertos/` 并接入 ESP32 demo，baremetal 实现已在
+  `platform/os/baremetal/` 并接入 STM32F1 demo。
 - **`reference/` 是只读参考资料。** 不要修改、迁移或把它们接入构建，除非用户明确要求。
 - **`docs/superpowers/` 是历史资料。** 其中的方案可能已被后续提交推翻，不能直接当作当前
   架构规范。
@@ -72,7 +73,7 @@
 
 - 模块通常按 `include/`（公共 API 和类型）、`core/`（硬件无关逻辑）、`port/`（平台接口）
   分层。`core/` 不得包含平台 SDK 头文件或直接操作 GPIO、SPI、I2C、CAN、UART、RMT 等外设；
-  平台差异由 `platform/<vendor>/<series>/<模块>/` 中的实现提供，模块 `port/` 只保留接口和
+  平台差异由 `platform/mcu/<vendor>/<series>/<模块>/` 中的实现提供，模块 `port/` 只保留接口和
   getter 声明。模块 core/port 接口需要互斥、信号量、时间或临界区时，使用
   `framework/include/os/` 的 OS 接口；不要在模块代码里直接包含 FreeRTOS 或写运行环境判断。
   ISR 中释放信号量使用 `os_sem_give_from_isr(..., &woken)`，并在 ISR 退出时调用
@@ -160,7 +161,7 @@ STM32F1 demo（需要 Keil）：
   `CMakeLists.txt`；不要在 `common/demo_modules.cmake` 中写死单个模块。
 - 清单通常列该模块的 `core/` 源文件、`include/`/`port/` 头文件目录、`platform/` 下对应平台的
   port 源文件和仓库内模块依赖。模块位于 `modules/<分类>/<模块>/`，平台实现位于
-  `platform/<vendor>/<series>/<模块>/`；模块名本身仍是短名。集成示例在 `examples/`，不要
+  `platform/mcu/<vendor>/<series>/<模块>/`；模块名本身仍是短名。集成示例在 `examples/`，不要
   默认列入。
 - 顶层模块名写 `main/CMakeLists.txt` 的 `DEMO_MODULES`；仓库内依赖写清单的
   `DEMO_MODULE_DEPENDS`；ESP-IDF 组件依赖写 `idf_component_register` 的 `PRIV_REQUIRES`，

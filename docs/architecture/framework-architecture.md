@@ -413,12 +413,14 @@ typedef struct
 
 ```text
 platform/
-├── stm32/
-│   ├── stm32f1/
-│   └── stm32f4/
-└── apm32/
-    ├── apm32f1/
-    └── apm32f4/
+├── mcu/
+│   ├── stm32/
+│   │   ├── stm32f1/
+│   │   └── stm32f4/
+│   └── apm32/
+│       ├── apm32f1/
+│       └── apm32f4/
+└── os/                  运行环境适配，见 6.2
 ```
 
 不同 MCU 的实现可以使用各自厂商库，但不得改变上层公共 API 的语义。

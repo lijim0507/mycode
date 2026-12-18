@@ -143,11 +143,12 @@ embedded-framework/
 │       └── CMakeLists.txt
 │
 ├── platform/
-│   ├── stm32/
-│   │   ├── common/
-│   │   ├── stm32f1/
-│   │   └── stm32f4/
-│   └── apm32/
+│   └── mcu/
+│       ├── stm32/
+│       │   ├── common/
+│       │   ├── stm32f1/
+│       │   └── stm32f4/
+│       └── apm32/
 │
 ├── tests/
 │
@@ -628,9 +629,9 @@ add_library(ef_platform_stm32f4 STATIC
 
 ```cmake
 if(EF_PLATFORM STREQUAL "stm32f4")
-    add_subdirectory(platform/stm32/stm32f4)
+    add_subdirectory(platform/mcu/stm32/stm32f4)
 elseif(EF_PLATFORM STREQUAL "stm32f1")
-    add_subdirectory(platform/stm32/stm32f1)
+    add_subdirectory(platform/mcu/stm32/stm32f1)
 else()
     message(FATAL_ERROR
         "Unsupported platform: ${EF_PLATFORM}"
@@ -1110,7 +1111,7 @@ ctest --test-dir build/host --output-on-failure
 ├── middleware/                     # 中间件模块
 ├── services/                       # 服务模块
 ├── components/                     # 组件模块
-├── platform/<vendor>/<series>/     # MCU 平台实现
+├── platform/mcu/<vendor>/<series>/     # MCU 平台实现
 ├── ports/<runtime>/                # OS 适配实现
 ├── tests/
 │   └── host/CMakeLists.txt         # 主机测试入口
@@ -1222,7 +1223,7 @@ set(EF_CAN_SOURCES
 
 if(EF_PLATFORM STREQUAL "stm32f4")
     list(APPEND EF_CAN_SOURCES
-        ${FRAMEWORK_ROOT}/platform/stm32/stm32f4/canif/stm32_can_port.c)
+        ${FRAMEWORK_ROOT}/platform/mcu/stm32/stm32f4/canif/stm32_can_port.c)
 elseif(EF_PLATFORM STREQUAL "host")
     list(APPEND EF_CAN_SOURCES
         ${FRAMEWORK_ROOT}/platform/host/canif/host_can_port.c)

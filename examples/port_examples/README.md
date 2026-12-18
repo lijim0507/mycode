@@ -65,7 +65,7 @@ I2C 抽象混为同一种接口。
 1. 平台 port 实现共享接口，并提供自己的 getter：
 
 ```c
-/* platform/esp32/esp32s3/eeprom/esp32_eeprom_port.c */
+/* platform/mcu/esp32/esp32s3/eeprom/esp32_eeprom_port.c */
 const spi_port_driver_t *eeprom_port_get_spi(void);
 ```
 

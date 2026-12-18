@@ -36,7 +36,7 @@ modules/<分类>/module_name/
 └── port/
     └── module_port.h        port 接口、getter 声明
 
-platform/<vendor>/<series>/module_name/
+platform/mcu/<vendor>/<series>/module_name/
 └── esp32_module_port.c      具体平台实现
 ```
 
@@ -63,7 +63,7 @@ platform/<vendor>/<series>/module_name/
   传入 SPI/I2C transport）。后一种情况是受控的组装依赖，不应演变成在应用里直接操作外设。
 - `port/` 的 `.h` 只暴露硬件抽象接口和 getter；引脚、外设实例、时钟等默认值放在
   `platform/` 下的平台实现 `.c` 文件内部。
-- 平台实现文件位于 `platform/<vendor>/<series>/<模块>/`，通常一个平台一个文件，文件内
+- 平台实现文件位于 `platform/mcu/<vendor>/<series>/<模块>/`，通常一个平台一个文件，文件内
   static 函数带平台前缀，例如 `esp32_imu_init()`、`stm32_w25q80_read()`。
 
 当前结构并非严格统一，以下情况属于规划内的组织方式，不应强行改成标准模板：
@@ -72,8 +72,9 @@ platform/<vendor>/<series>/module_name/
   ISO-TP，不再通过 `can_diag/` 容器组织。
 - `framework/include/` 提供共享 SPI/I2C/UART/CAN 接口头，`examples/port_examples/` 只保留
   `.c` 移植模板；两者都不是模块，也不是所有模块唯一的 port 类型来源。
-- `platform/` 存放已有平台 port 实现；模块 `port/` 只保留接口头和 getter 声明。当前 STM32F1
-  demo 仍只接入 `utility`，不要假设 `platform/stm32/stm32f1/` 的每个模块都已经接入工程。
+- `platform/mcu/` 存放已有 MCU 平台 port 实现，`platform/os/` 存放 OS 适配；模块 `port/` 只
+  保留接口头和 getter 声明。当前 STM32F1 demo 仍只接入 `utility`，不要假设
+  `platform/mcu/stm32/stm32f1/` 的每个模块都已经接入工程。
 - `drivers/bus/`、`drivers/devices/` 是驱动模块内部的能力分类，不是两套模块体系。
 - `utility`、`sys_manager` 等纯逻辑模块没有 `port/`。
 - `mqtt`、`uart` 是未完成模块，不应把它们当作可用的分层范例。
@@ -411,7 +412,7 @@ modules/<分类>/module_name/
 ├── core/module_name.c
 └── port/module_name_port.h
 
-platform/<vendor>/<series>/module_name/
+platform/mcu/<vendor>/<series>/module_name/
 └── esp32_module_name_port.c
 ```
 

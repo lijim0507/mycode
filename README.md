@@ -10,9 +10,10 @@ STM32 port。共享总线接口头集中在 `framework/include/`，可复用模�
 ## 当前状态
 
 - `framework/include/` 提供 SPI/I2C/UART/CAN 共享接口头、OS 抽象接口和统一错误码；
-  `platform/` 存放各平台 port 实现和 OS 适配，模块的 `port/` 只保留接口头和 getter 声明。
+  `platform/mcu/` 存放各 MCU 平台 port 实现，`platform/os/` 存放 OS 适配；模块的 `port/` 只保留
+  接口头和 getter 声明。
   FreeRTOS OS 实现在 `platform/os/freertos/`，已接入 ESP32 demo；baremetal 实现已在
-  `platform/os/baremetal/`，ST 平台后端在 `platform/stm32/stm32f1/os/` 并接入 STM32F1 demo。
+  `platform/os/baremetal/`，ST 平台后端在 `platform/mcu/stm32/stm32f1/os/` 并接入 STM32F1 demo。
 - `modules/` 按 `drivers/`、`protocols/`、`services/`、`components/`、`utils/` 分类，
   模块完成度不同；`mqtt`、`uart` 仍是未完成代码。
 - `examples/` 存放 port 移植模板、BQ40Z80 集成示例和 service-table 参考代码，它们不是模块。
@@ -48,14 +49,15 @@ examples/
     bq40z80/             BQ40Z80 集成示例
   service_table/         RTOS service-table 参考代码
 platform/
-  esp32/esp32s3/         ESP32-S3 port 实现
-  os/baremetal/          裸机 OS 适配
-  os/freertos/           FreeRTOS OS 适配
-  stm32/stm32f1/         STM32F1 port 实现
-  stm32/stm32f4/         STM32F4 port 实现
-  stm32/stm32h7/         STM32H7 port 实现
-  stm32/common/          STM32 USB Host/FatFS 适配
-  README.md              平台适配边界和目录说明
+  mcu/
+    esp32/esp32s3/         ESP32-S3 port 实现
+    stm32/stm32f1/         STM32F1 port 实现
+    stm32/stm32f4/         STM32F4 port 实现
+    stm32/stm32h7/         STM32H7 port 实现
+    stm32/common/          STM32 USB Host/FatFS 适配
+  os/baremetal/            裸机 OS 适配
+  os/freertos/             FreeRTOS OS 适配
+  README.md               平台适配边界和目录说明
 demo/
   esp32s3_demo/          ESP-IDF 示例；CMake 清单式接入 modules
   stm32f1_demo/          Keil MDK 示例；手动接入 modules
@@ -119,7 +121,7 @@ ESP32 demo 的模块清单和接入流程见 [demo/esp32s3_demo/README.md](demo/
 
 “平台 port”列出仓库中已有实现文件的方向，不代表所有 port 都能直接用于 F1 或已经验证。
 **以各模块公共头、`port/` 接口头和 `platform/` 下的实现为准。** 当前已有平台的 port `.c`
-位于 `platform/<vendor>/<series>/<模块>/`，模块 `port/` 只保留接口头。
+位于 `platform/mcu/<vendor>/<series>/<模块>/`，模块 `port/` 只保留接口头。
 
 | 模块（`modules/` 下路径） | 用途 | 平台 port | 备注 |
 | --- | --- | --- | --- |
@@ -149,7 +151,8 @@ ESP32 demo 的模块清单和接入流程见 [demo/esp32s3_demo/README.md](demo/
 
 以下内容不是模块：
 
-- `platform/`：现有 ESP32/STM32 平台 port 实现，按平台和模块组织，不属于 `modules/` 模块库。
+- `platform/mcu/`：现有 ESP32/STM32 平台 port 实现，按平台和模块组织，不属于 `modules/` 模块库。
+- `platform/os/`：运行环境适配实现，不属于 `modules/` 模块库。
 - `framework/include/`：共享总线接口头、OS 抽象接口和统一错误码，是公共契约，不是模块。
 - `examples/port_examples/`：共享总线 `.c` 移植模板，不参与构建。
 - `examples/module_examples/bq40z80/`：BQ40Z80 集成示例，依赖应用侧文件，不参与构建。

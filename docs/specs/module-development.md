@@ -454,15 +454,16 @@ typedef struct
 
 ```text
 platform/
-├── stm32/
-│   └── stm32f4/
-│       └── can/
-│           └── can_port_stm32f4.c
-│
-└── apm32/
-    └── apm32f4/
-        └── can/
-            └── can_port_apm32f4.c
+└── mcu/
+    ├── stm32/
+    │   └── stm32f4/
+    │       └── can/
+    │           └── can_port_stm32f4.c
+    │
+    └── apm32/
+        └── apm32f4/
+            └── can/
+                └── can_port_apm32f4.c
 ```
 
 同一接口在不同平台上必须保持一致的行为语义。

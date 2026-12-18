@@ -41,7 +41,7 @@ demo/esp32s3_demo/common/manifests/<模块>.cmake
 
 ## 2. 已有清单的模块
 
-以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 ESP32 平台实现 **platform/esp32/esp32s3/ws2812/esp32_rmt.c**。模块位于 **modules/<分类>/<模块>/**；ws2812 当前位于 **modules/components/ws2812/**。**DEMO_MODULES** 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
+以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 ESP32 平台实现 **platform/mcu/esp32/esp32s3/ws2812/esp32_rmt.c**。模块位于 **modules/<分类>/<模块>/**；ws2812 当前位于 **modules/components/ws2812/**。**DEMO_MODULES** 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
 
 只改 **demo/esp32s3_demo/main/CMakeLists.txt**：
 
@@ -108,10 +108,10 @@ modules/drivers/devices/w25q80/
 └── port/
     └── w25q80_port.h
 
-platform/esp32/esp32s3/w25q80/
+platform/mcu/esp32/esp32s3/w25q80/
 └── esp32_w25q80_port.c
 
-platform/stm32/stm32f1/w25q80/
+platform/mcu/stm32/stm32f1/w25q80/
 └── stm32_w25q80_port.c
 ```
 
@@ -159,7 +159,7 @@ set(DEMO_MODULE_DEPENDS "")
 
 三个变量只做三件事：
 
-- **DEMO_MODULE_FILES**：这个模块要编译哪些 .c。**core/w25q80.c** 是核心逻辑，**platform/esp32/esp32s3/w25q80/esp32_w25q80_port.c** 是 ESP32 平台实现。
+- **DEMO_MODULE_FILES**：这个模块要编译哪些 .c。**core/w25q80.c** 是核心逻辑，**platform/mcu/esp32/esp32s3/w25q80/esp32_w25q80_port.c** 是 ESP32 平台实现。
 - **DEMO_MODULE_INCLUDES**：这个模块需要哪些头文件目录。**include/** 放公共头 **w25q80.h**，**port/** 放 **w25q80_port.h**，因为 **w25q80.c** 会包含它。
 - **DEMO_MODULE_DEPENDS**：这个模块依赖仓库内哪些其他模块。**w25q80** 不依赖其他仓库模块，所以为空。
 
@@ -500,7 +500,7 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 - **foo.h: No such file or directory**：**DEMO_MODULE_INCLUDES** 少了 **include/**。
 - **foo_port.h: No such file or directory**：**DEMO_MODULE_INCLUDES** 少了 **port/**。
 - **undefined reference to 'foo_init'**：**DEMO_MODULE_FILES** 少了 **core/foo.c**。
-- **undefined reference to 'foo_port_get_driver'**：**DEMO_MODULE_FILES** 少了 **platform/esp32/esp32s3/<foo>/** 下对应的 port 实现，或平台分支没进。
+- **undefined reference to 'foo_port_get_driver'**：**DEMO_MODULE_FILES** 少了 **platform/mcu/esp32/esp32s3/<foo>/** 下对应的 port 实现，或平台分支没进。
 - **driver/spi_master.h: No such file or directory**：**PRIV_REQUIRES** 少了 **driver**。
 - **target_include_directories 报 ${COMPONENT_LIB} 为空**：它放在了 **idf_component_register** 之前。
 - 改了 **DEMO_MODULES** 但构建没变化：CMake 没重新 configure，执行 **idf.py -C demo/esp32s3_demo reconfigure**。
@@ -512,7 +512,7 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 
 - [ ] **modules/<分类>/<模块>/include/<模块>.h** 存在，是公共 API。
 - [ ] **modules/<分类>/<模块>/core/*.c** 存在。
-- [ ] **platform/esp32/esp32s3/<模块>/** 下存在对应 port `.c`，并且硬件宏与实际接线一致。
+- [ ] **platform/mcu/esp32/esp32s3/<模块>/** 下存在对应 port `.c`，并且硬件宏与实际接线一致。
 - [ ] **demo/esp32s3_demo/common/manifests/<模块>.cmake** 存在。
 - [ ] **DEMO_MODULE_FILES** 列出了模块 core 和平台 port 的 .c。
 - [ ] **DEMO_MODULE_INCLUDES** 列出了 **include/** 和 **port/**；使用 **os_*** 接口时还列了 **${DEMO_FRAMEWORK_ROOT}/include**。
