@@ -139,7 +139,7 @@ void encoder_update(void)
     }
     g_data.position_multi_turn_count += (int64_t)delta_counts;
 
-    /* 定周期任务，速度直接按宏定义周期计算 */
+    /* 调用周期需与 ENCODER_UPDATE_PERIOD_US 一致，速度按宏定义周期计算 */
     velocity_counts_s = (float)delta_counts / ENCODER_UPDATE_PERIOD_S;
 
     /* 一阶低通，0 Hz 表示关闭 */

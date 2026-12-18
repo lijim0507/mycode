@@ -56,7 +56,6 @@ const udisk_driver_t *udisk_port_get_driver(void)
         .file_rename  = stm32_udisk_file_rename,
         .is_file_open = stm32_udisk_is_file_open,
         .get_time     = stm32_udisk_get_time,
-        .delay_ms     = stm32_udisk_delay,
     };
     return &driver;
 }

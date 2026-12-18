@@ -150,7 +150,11 @@ void imu_get_data(imu_data_t *p_data)
 	icm42688_get_gyro_scale(g_handle, &p_data->gyro[0], &p_data->gyro[1], &p_data->gyro[2]);
 }
 
-void imu_get_data_task(void)
+/**
+ * @brief  读取一次 IMU 并更新模块内部缓存
+ * @note   由调用方在主循环或任务中按需调用；模块不创建任务。
+ */
+void imu_update(void)
 {
 	imu_get_data(&g_data);
 }

@@ -20,7 +20,7 @@ extern "C" {
 #define ENCODER_COUNTS_PER_REV        4000U
 #endif
 
-/* 编码器更新周期（us），必须与调用 encoder_update() 的任务周期一致 */
+/* 编码器更新周期（us），必须与调用 encoder_update() 的周期一致 */
 #ifndef ENCODER_UPDATE_PERIOD_US
 #define ENCODER_UPDATE_PERIOD_US      1000U
 #endif

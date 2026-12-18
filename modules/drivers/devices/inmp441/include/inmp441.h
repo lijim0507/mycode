@@ -79,7 +79,7 @@ int inmp441_read(int32_t *left, int32_t *right, uint32_t frame_count,
  * @return 0: 成功, -1: 参数错误或模块未初始化, -4: I2S 读取失败或超时
  * @note   内部按 INMP441_CONV_CHUNK_FRAMES 分块读取，将 24bit 数据右移
  *         16 位转换为 16bit。超时时 frames_read 可能小于 frame_count。
- *         内部使用静态转换缓冲，不支持多任务并发调用。
+ *         内部使用静态转换缓冲，不支持并发调用。
  */
 int inmp441_read_int16(int16_t *left, int16_t *right, uint32_t frame_count,
                        uint32_t timeout_ms, uint32_t *frames_read);

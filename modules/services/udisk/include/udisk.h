@@ -60,7 +60,6 @@ typedef struct udisk_driver {
     int      (*file_rename)(const char *old_path, const char *new_path);
     int      (*is_file_open)(udisk_file_t file);
     uint32_t (*get_time)(void);
-    void     (*delay_ms)(uint32_t ms);
 } udisk_driver_t;
 
 /**
@@ -81,7 +80,16 @@ typedef struct
 
 int  udisk_init(const udisk_config_t *config);
 int  udisk_deinit(void);
-void udisk_task(void *param);
+
+/**
+ * @brief  推进一次 U 盘数据写入与同步
+ * @note   调用前必须先完成 udisk_init()。
+ * @note   由应用在主循环或任务中周期调用；模块不创建任务，也不执行固定延时。
+ * @note   宿主掉线时会尝试重新初始化；文件操作可能阻塞，不能在 ISR 中调用。
+ * @note   单实例模块，同一时刻只能由一个上下文调用。
+ */
+void udisk_process(void);
+
 void udisk_create_data_file(void);
 void udisk_end_data_file(void);
 void udisk_set_file_label(uint8_t label);

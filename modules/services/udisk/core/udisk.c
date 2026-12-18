@@ -5,6 +5,7 @@
 #include "udisk_port.h"
 
 #include "utilities.h"
+#include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -36,10 +37,10 @@
 /****************************************************************************/
 
 typedef struct {
-    char chip_id[4];
-    char serial_number[4];
-    char mode[4];
-    char lable[4];
+    char chip_id[5];
+    char serial_number[5];
+    char mode[5];
+    char lable[5];
     char end_character[1];
 } data_file_name_t;
 
@@ -57,6 +58,7 @@ static void     update_data_file_name(void);
 static const udisk_driver_t *g_driver;
 static udisk_config_t        g_config;
 static bool                  g_initialized;
+static uint32_t              g_write_count;
 
 static udisk_file_t g_file;
 static udisk_storage_data_t g_storage_data;
@@ -101,6 +103,7 @@ int udisk_init(const udisk_config_t *config)
         g_driver->file_close(num_file);
     }
 
+    g_write_count = 0U;
     g_initialized = true;
     return 0;
 }
@@ -117,46 +120,48 @@ int udisk_deinit(void)
 
     g_driver      = NULL;
     g_file        = NULL;
+    g_write_count = 0U;
     g_initialized = false;
     return 0;
 }
 
-void udisk_task(void *param)
+/**
+ * @brief  推进一次 U 盘数据写入与同步
+ * @note   由调用方在主循环或任务中周期调用；模块不创建任务，也不执行固定延时。
+ */
+void udisk_process(void)
 {
-    (void)param;
-    uint32_t write_count = 0;
+    if (!g_initialized || !g_driver)
+    {
+        /* 未初始化时不能访问文件系统。 */
+        return;
+    }
 
-    for (;;) {
-        store_data_pack();
+    store_data_pack();
 
-        if (g_driver) {
-            g_driver->delay_ms(1);
-        }
+    if (g_driver->host_status() != UDISK_OK)
+    {
+        /* 宿主掉线时尝试重连，下一次 process 再按新状态继续写入。 */
+        (void)udisk_init(&g_config);
+        return;
+    }
 
-        if (g_driver == NULL)
+    /* 只有数据文件已打开时才写入；未打开时本次只完成业务打包。 */
+    if (g_driver->is_file_open(g_file))
+    {
+        if (g_driver->file_write(g_file, &g_storage_data,
+                                  sizeof(udisk_storage_data_t)) == UDISK_OK)
         {
-            if (g_config.driver && g_config.driver->delay_ms)
+            /* 写入成功才累计同步阈值计数。 */
+            g_write_count++;
+        }
+
+        /* 达到阈值后同步一次；失败时保留计数，下次继续尝试。 */
+        if (g_write_count >= UDISK_SYNC_COUNT)
+        {
+            if (g_driver->file_sync(g_file) == UDISK_OK)
             {
-                g_config.driver->delay_ms(10);
-            }
-            continue;
-        }
-
-        if (g_driver->host_status() != UDISK_OK) {
-            (void)udisk_init(&g_config);
-            continue;
-        }
-
-        if (g_driver->is_file_open(g_file)) {
-            if (g_driver->file_write(g_file, &g_storage_data,
-                                      sizeof(udisk_storage_data_t)) == UDISK_OK) {
-                write_count++;
-            }
-
-            if (write_count >= UDISK_SYNC_COUNT) {
-                if (g_driver->file_sync(g_file) == UDISK_OK) {
-                    write_count = 0;
-                }
+                g_write_count = 0U;
             }
         }
     }
@@ -176,8 +181,9 @@ void udisk_create_data_file(void)
     snprintf(g_file_name.chip_id, sizeof(g_file_name.chip_id), "1234");
 
     serial_num = get_serial_number();
+    /* 文件名中的序列号固定为 4 位，超过 9999 时循环回绕。 */
     snprintf(g_file_name.serial_number, sizeof(g_file_name.serial_number),
-             "%04d", serial_num);
+             "%04u", (unsigned)(serial_num % 10000U));
 
     snprintf(filename, FILENAME_MAX_SIZE, "%s_%s_%s_%s%s.dat",
              g_file_name.chip_id, g_file_name.serial_number,
@@ -252,9 +258,13 @@ static void reset_data_file_name(void)
     snprintf(g_file_name.lable, sizeof(g_file_name.lable), "0000");
 }
 
+/**
+ * @brief  更新数据文件名
+ * @note   当前仅保留占位，实际命名逻辑尚未实现。
+ */
 static void update_data_file_name(void)
 {
-    (void)(void);
+    /* 文件名更新逻辑尚未实现。 */
 }
 
 static void store_data_pack(void)

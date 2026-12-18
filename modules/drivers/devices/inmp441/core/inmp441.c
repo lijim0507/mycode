@@ -36,7 +36,7 @@ static int inmp441_read_raw_frames(uint32_t frame_count, uint32_t timeout_ms,
 static const inmp441_port_driver_t *g_port;        /* 当前平台 I2S 驱动 */
 static bool                         g_initialized; /* 模块初始化标志 */
 
-/* 左右交错原始数据缓冲，默认 256 帧约 2KB，放在 BSS 不占任务栈 */
+/* 左右交错原始数据缓冲，默认 256 帧约 2KB，放在 BSS，避免占用调用方栈空间 */
 static int32_t                      g_conv_buf[INMP441_CONV_CHUNK_FRAMES * INMP441_FRAME_SLOTS];
 
 /****************************************************************************/

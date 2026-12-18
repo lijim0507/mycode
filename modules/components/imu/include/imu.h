@@ -41,7 +41,14 @@ typedef struct {
 int   imu_init(void);
 int   imu_deinit(void);
 void  imu_get_data(imu_data_t *p_data);
-void  imu_get_data_task(void);
+
+/**
+ * @brief  读取一次 IMU 并更新模块内部缓存
+ * @note   由调用方在主循环或任务中按需调用；模块不创建任务。
+ * @note   SPI 读取可能阻塞，不能在 ISR 中调用。
+ */
+void  imu_update(void);
+
 imu_data_t *imu_get_data_ptr(void);
 
 float   imu_get_accel_x(void);
