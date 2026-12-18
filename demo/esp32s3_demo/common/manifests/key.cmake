@@ -2,19 +2,19 @@
 # 有效电平与回调由 main/key/key_demo.c 的配置表提供，port 只配引脚与上下拉。
 
 set(DEMO_MODULE_FILES
-    "${DEMO_MODULE_ROOT}/key/core/key.c"
-    "${DEMO_MODULE_ROOT}/key/core/key_event.c"
-    "${DEMO_MODULE_ROOT}/key/core/key_state.c"
+    "${DEMO_MODULE_ROOT}/components/key/core/key.c"
+    "${DEMO_MODULE_ROOT}/components/key/core/key_event.c"
+    "${DEMO_MODULE_ROOT}/components/key/core/key_state.c"
 )
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/key/port/esp32_key_port.c"
+        "${DEMO_MODULE_ROOT}/components/key/port/esp32_key_port.c"
     )
 else()
     message(FATAL_ERROR "key: 未适配平台 ${DEMO_PLATFORM}")
 endif()
 set(DEMO_MODULE_INCLUDES
-    "${DEMO_MODULE_ROOT}/key/include"
-    "${DEMO_MODULE_ROOT}/key/port"
+    "${DEMO_MODULE_ROOT}/components/key/include"
+    "${DEMO_MODULE_ROOT}/components/key/port"
 )
 set(DEMO_MODULE_DEPENDS "")

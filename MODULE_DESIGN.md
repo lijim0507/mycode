@@ -6,7 +6,10 @@
 
 ## 1. 设计定位
 
-`modules/` 是可由实际项目按需复制的驱动代码库，不是完整应用。模块设计优先满足：
+`modules/` 是可由实际项目按需复制的软件模块库，按 `drivers/`、`protocols/`、`services/`、
+`components/`、`utils/` 分类；每个模块位于 `modules/<分类>/<模块>/`。它不是完整应用。
+共享 SPI/I2C/UART/CAN 接口头位于 `framework/include/`；集成示例和移植模板位于 `examples/`。
+模块设计优先满足：
 
 - 硬件相关代码与核心逻辑分离，Core 不依赖具体平台外设。
 - 公共 API 对调用方稳定，硬件细节封装在 port 层。
@@ -58,14 +61,15 @@ module_name/
 
 当前结构并非严格统一，以下情况属于规划内的组织方式，不应强行改成标准模板：
 
-- `can_diag/` 是诊断模块容器，内部有独立的 `isotp/` 和 `uds/`，两者各自符合三层结构；
-  `can_diag` 目录本身不是模块。
-- `modules/port demo/` 是共享总线条目和移植模板集合，不是普通模块，也不是所有模块的唯一
-  port 类型来源。
+- `isotp` 和 `uds` 是独立模块，分别位于 `protocols/isotp/` 和 `protocols/uds/`；UDS 依赖
+  ISO-TP，不再通过 `can_diag/` 容器组织。
+- `framework/include/` 提供共享 SPI/I2C/UART/CAN 接口头，`examples/port_examples/` 只保留
+  `.c` 移植模板；两者都不是模块，也不是所有模块唯一的 port 类型来源。
+- `drivers/bus/`、`drivers/devices/` 是驱动模块内部的能力分类，不是两套模块体系。
 - `utility`、`sys_manager` 等纯逻辑模块没有 `port/`。
 - `mqtt`、`uart` 是未完成模块，不应把它们当作可用的分层范例。
-- `bq40z80/bms.c`、`bms.h` 是模块根目录下的集成示例，不属于 `include/core/port` 分层；
-  移植时应按需取用，不要把它当作模块公共 API。
+- `examples/module_examples/bq40z80/bms.c`、`bms.h` 是集成示例，不属于 `include/core/port`
+  分层；移植时应按需取用，不要把它当作模块公共 API。
 
 ## 3. Port 层设计
 
@@ -142,7 +146,7 @@ port 接口的 init 不接收硬件配置：
 1. **编译期选择 port，Core 内部取 getter**
 
    适合同一平台只有一个实现、模块拥有硬件资源的场景。应用不看到 driver，只调用模块 API。
-   例如 `foc`、`encoder`、`fault_log`、`fct-protocol`、`key`、`ws2812` 等。
+   例如 `foc`、`encoder`、`fct-protocol`、`key`、`inmp441`、`ws2812` 等。
 
 2. **运行时通过 config 注入接口**
 
@@ -160,16 +164,16 @@ port 接口的 init 不接收硬件配置：
 
 ### 3.4 共享接口类型
 
-`modules/port demo/` 提供共享 SPI/I2C/UART/CAN 接口类型和移植模板，当前被 `at`、`eeprom`、
-`imu`、`odrive_can` 等模块使用。使用时按实际头文件和模块 port 代码为准，不要假设每个模块
-都只依赖这里。
+`framework/include/` 提供共享 SPI/I2C/UART/CAN 接口类型，当前被 `at`、`eeprom`、
+`imu`、`odrive_can` 等模块使用。`examples/port_examples/` 只保留对应的 `.c` 移植模板，
+不是生产依赖。使用时按实际头文件和模块 port 代码为准，不要假设每个模块都只依赖这里。
 
 现状说明：
 
 - `canif` 需要多实例控制器、过滤器和 bus-off 恢复能力，使用自带的 `canif_port_t`/`canif_trcv_t`
-  接口，不复用 `port demo` 的简单 CAN 表。
-- 部分模块有专用接口（如 `key_port_driver_t`、`fault_log_port_driver_t`、
-  `fct_port_driver_t`），这比把专用能力塞进通用表更清晰。
+  接口，不复用 `framework/include/can_port.h` 的简单 CAN 表。
+- 部分模块有专用接口（如 `key_port_driver_t`、`fct_port_driver_t`），这比把专用能力
+  塞进通用表更清晰。
 - `i2c_transport_t` 当前还存在历史重复定义（`swi2c.h` 与 `bq40z80_port.h` 各定义一份）。
   这是已知遗留问题；新代码不要复制同名类型。涉及两个头文件时先确认 include 关系，避免同一
   编译单元同时引入两个不同类型。
@@ -199,7 +203,7 @@ port 接口的 init 不接收硬件配置：
 
 | 形态 | 状态存放 | 当前例子 | 适用场景 |
 | --- | --- | --- | --- |
-| 单实例 | Core 内静态 `g_` 状态 | `fct-protocol`、`fault_log`、`inmp441`、`encoder`、`ws2812` | 硬件资源天然只有一个，模块直接使用 |
+| 单实例 | Core 内静态 `g_` 状态 | `fct-protocol`、`inmp441`、`encoder`、`ws2812` | 硬件资源天然只有一个，模块直接使用 |
 | 调用方分配 handle | handle 结构由调用方分配，配置决定 ID/缓冲区 | `canif_t`、`isotp_handle_t` | 多实例、多个 CAN 控制器/协议会话 |
 | 模块持有内部句柄 | 模块内部隐藏芯片库对象 | `imu` 内部的 `icm42688_handle_t` | 对外暴露统一 API，内部封装芯片子驱动 |
 
@@ -230,7 +234,7 @@ port 接口的 init 不接收硬件配置：
 - 配置允许为 `NULL` 时必须在公共头明确写出默认值来源；不支持时必须检查并返回参数错误。
 - 模块级 `init`/`deinit` 通常返回 `int`，新模块优先采用 `0` 成功、负值失败并在公共头列出
   具体错误含义。已有模块的协议状态码或 `0/1` 返回是历史事实，按各模块公共头处理。
-- **重复调用 init 的行为没有统一“必须”语义。** 当前 `canif`、`fault_log`、`key` 在已初始化
+- **重复调用 init 的行为没有统一“必须”语义。** 当前 `canif`、`key` 在已初始化
   时直接返回成功；`encoder`、`fct-protocol`、`inmp441`、`foc` 等会先反初始化再重新初始化。
   新模块必须选定一种行为并在公共头说明，不能依赖调用方猜测；已有模块不要为了统一而顺手
   改写。
@@ -261,13 +265,12 @@ port 接口的 init 不接收硬件配置：
 
 模块默认不创建 RTOS 任务。需要周期推进的模块提供非阻塞入口：
 
-- `canif_poll()` / `isotp_poll()` / `uds_poll()` / `fct_poll()` / `fault_log_poll()`；
+- `canif_poll()` / `isotp_poll()` / `uds_poll()` / `fct_poll()`；
 - `key_scan()` 等扫描函数由应用周期调用。
 
 应用决定主循环或任务、周期、栈和优先级。模块要在公共头写清线程模型：是否加锁、哪些 API
 可以在 ISR 调用、哪些 API 只能由单一 poll owner 调用、配置表是否必须静态存储。例如
-`fault_log` 的 report/clear 与 poll/flush/erase 并发约束不同，`canif` 的回调和 `canif_poll()`
-上下文也不同，不能只看函数名假设线程安全。
+例如 `canif` 的回调和 `canif_poll()` 上下文不同，不能只看函数名假设线程安全。
 
 ## 5. 数据所有权和缓冲区
 
@@ -347,7 +350,7 @@ SPI 由应用装配。transport 的初始化/反初始化由调用方负责时�
 
 | 模式 | 作用 | 当前例子 |
 | --- | --- | --- |
-| Driver + getter | 把硬件能力抽象为函数指针表 | `ws2812`、`w25q80`、`fault_log` |
+| Driver + getter | 把硬件能力抽象为函数指针表 | `ws2812`、`w25q80`、`encoder` |
 | Transport 接口 | 上层复用总线能力，不关心总线实现 | `eeprom`、`swi2c`、`odrive_can` |
 | Adapter | 把项目接口适配成芯片库/外部库所需接口 | `imu` 与 `icm42688` |
 | 单实例状态 | 一份硬件、一份静态状态 | `encoder`、`fct-protocol`、`inmp441` |
@@ -421,11 +424,11 @@ module_name/
 
 - 有的模块使用编译期 port getter，有的使用 config 注入；有的模块两种都用。
 - 有的模块首次实现较早，返回码、init 重复调用行为和类型命名不完全统一。
-- 部分公共接口类型来自 `port demo`，部分模块有专用接口；`i2c_transport_t` 仍有历史重复
-  定义。
+- 部分公共接口类型来自 `framework/include/`，部分模块有专用接口；`i2c_transport_t` 仍有
+  历史重复定义。
 - CAN 控制器目前不是单一所有者：`canif` 拥有通用 CAN 接口层的 port，`odrive_can` 仍保留
   自己的 `can_port_driver_t` 和 TWAI port。后者是现状，不是新模块的模板。
-- 早期模块、demo 功能层和模块根目录的集成示例不完全遵循三层模板。
+- 早期模块、demo 功能层和 `examples/` 中的集成示例不完全遵循三层模板。
 
 处理原则：
 

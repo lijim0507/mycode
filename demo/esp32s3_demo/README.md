@@ -35,7 +35,7 @@ demo/esp32s3_demo/common/manifests/<模块>.cmake
 
 ## 2. 已有清单的模块
 
-以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 **port/esp32_rmt.c**。
+以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 **port/esp32_rmt.c**。模块位于 **modules/<分类>/<模块>/**；ws2812 当前位于 **modules/components/ws2812/**。**DEMO_MODULES** 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
 
 只改 **demo/esp32s3_demo/main/CMakeLists.txt**：
 
@@ -91,7 +91,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
 **w25q80** 已经有 ESP32 port，但还没有 demo 清单：
 
 ```text
-modules/w25q80/
+modules/drivers/devices/w25q80/
 ├── include/
 │   └── w25q80.h
 ├── core/
@@ -120,24 +120,24 @@ W25Q80_ESP32_CLK_SPEED  = 40000000
 
 ```cmake
 set(DEMO_MODULE_FILES
-    "${DEMO_MODULE_ROOT}/w25q80/core/w25q80.c"
+    "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/core/w25q80.c"
 )
 
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/w25q80/port/esp32_w25q80_port.c"
+        "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/port/esp32_w25q80_port.c"
     )
 elseif(DEMO_PLATFORM STREQUAL "stm32f1")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/w25q80/port/stm32_w25q80_port.c"
+        "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/port/stm32_w25q80_port.c"
     )
 else()
     message(FATAL_ERROR "w25q80: 未适配平台 ${DEMO_PLATFORM}")
 endif()
 
 set(DEMO_MODULE_INCLUDES
-    "${DEMO_MODULE_ROOT}/w25q80/include"
-    "${DEMO_MODULE_ROOT}/w25q80/port"
+    "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/include"
+    "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/port"
 )
 
 set(DEMO_MODULE_DEPENDS "")
@@ -149,7 +149,7 @@ set(DEMO_MODULE_DEPENDS "")
 - **DEMO_MODULE_INCLUDES**：这个模块需要哪些头文件目录。**include/** 放公共头 **w25q80.h**，**port/** 放 **w25q80_port.h**，因为 **w25q80.c** 会包含它。
 - **DEMO_MODULE_DEPENDS**：这个模块依赖仓库内哪些其他模块。**w25q80** 不依赖其他仓库模块，所以为空。
 
-路径统一用 **${DEMO_MODULE_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。
+路径统一用 **${DEMO_MODULE_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。依赖 **framework/include/** 共享接口头的模块，把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
 
 ### 3.2 修改 main/CMakeLists.txt
 
@@ -492,9 +492,9 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 
 ## 9. 新增模块检查清单
 
-- [ ] **modules/<模块>/include/<模块>.h** 存在，是公共 API。
-- [ ] **modules/<模块>/core/*.c** 存在。
-- [ ] **modules/<模块>/port/esp32_*.c** 存在，并且硬件宏与实际接线一致。
+- [ ] **modules/<分类>/<模块>/include/<模块>.h** 存在，是公共 API。
+- [ ] **modules/<分类>/<模块>/core/*.c** 存在。
+- [ ] **modules/<分类>/<模块>/port/esp32_*.c** 存在，并且硬件宏与实际接线一致。
 - [ ] **demo/esp32s3_demo/common/manifests/<模块>.cmake** 存在。
 - [ ] **DEMO_MODULE_FILES** 列出了 core 和 ESP32 port 的 .c。
 - [ ] **DEMO_MODULE_INCLUDES** 列出了 **include/** 和 **port/**。
@@ -511,24 +511,24 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 
 ```cmake
 set(DEMO_MODULE_FILES
-    "${DEMO_MODULE_ROOT}/<module>/core/<module>.c"
+    "${DEMO_MODULE_ROOT}/<分类>/<module>/core/<module>.c"
 )
 
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<module>/port/esp32_<module>_port.c"
+        "${DEMO_MODULE_ROOT}/<分类>/<module>/port/esp32_<module>_port.c"
     )
 elseif(DEMO_PLATFORM STREQUAL "stm32f1")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<module>/port/stm32_<module>_port.c"
+        "${DEMO_MODULE_ROOT}/<分类>/<module>/port/stm32_<module>_port.c"
     )
 else()
     message(FATAL_ERROR "<module>: 未适配平台 ${DEMO_PLATFORM}")
 endif()
 
 set(DEMO_MODULE_INCLUDES
-    "${DEMO_MODULE_ROOT}/<module>/include"
-    "${DEMO_MODULE_ROOT}/<module>/port"
+    "${DEMO_MODULE_ROOT}/<分类>/<module>/include"
+    "${DEMO_MODULE_ROOT}/<分类>/<module>/port"
 )
 
 set(DEMO_MODULE_DEPENDS "")
@@ -536,7 +536,7 @@ set(DEMO_MODULE_DEPENDS "")
 
 如果模块有多个核心文件，例如 **ws2812** 的 **ws2812.c**、**ws2812_color.c**、**ws2812_effect.c**，把它们全部列进 **DEMO_MODULE_FILES**。
 
-如果模块只有头文件，例如 **port demo**，**DEMO_MODULE_FILES** 可以为空，只列 **DEMO_MODULE_INCLUDES**。这种模块只能提供声明，调用它的 getter 仍然会链接失败，除非另有实现。
+如果模块只有头文件，**DEMO_MODULE_FILES** 可以为空，只列 **DEMO_MODULE_INCLUDES**。共享总线接口头属于 **framework/include/**，不是普通模块，不要为它创建清单；**examples/port_examples/** 下的 `.c` 模板不参与构建。
 
 ---
 

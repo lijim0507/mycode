@@ -7,9 +7,9 @@ set(DEMO_PLATFORM "esp32")
 set(DEMO_MODULES
     inmp441
     fct-protocol
-    fault_log
     canif
-    can_diag
+    isotp
+    uds
     key
 )
 

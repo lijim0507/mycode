@@ -363,7 +363,7 @@
               <MiscControls />
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine />
-              <IncludePath>../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../Core/Inc;../app/include;../../../modules/utility/include</IncludePath>
+              <IncludePath>../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../Core/Inc;../app/include;../../../modules/utils/utility/include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -732,12 +732,12 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>Modules/utility</GroupName>
+          <GroupName>Modules/utils/utility</GroupName>
           <Files>
             <File>
               <FileName>utilities.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../../../modules/utility/core/utilities.c</FilePath>
+              <FilePath>../../../modules/utils/utility/core/utilities.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -17,6 +17,8 @@
 get_filename_component(DEMO_COMMON_DIR "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
 get_filename_component(DEMO_REPO_ROOT "${DEMO_COMMON_DIR}/../../.." ABSOLUTE)
 set(DEMO_MODULE_ROOT "${DEMO_REPO_ROOT}/modules")
+# 共享总线接口头位于 framework/include；需要它们的模块清单自行加入 include 路径。
+set(DEMO_FRAMEWORK_ROOT "${DEMO_REPO_ROOT}/framework")
 
 if(NOT DEMO_PLATFORM)
     message(FATAL_ERROR "请先设置 DEMO_PLATFORM（ESP32 demo 固定为 esp32）")

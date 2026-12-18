@@ -47,8 +47,8 @@ demo/stm32f1_demo/
 当前 Keil 工程里已经有一个模块组：
 
 ```text
-Modules/utility
-  └── ../../../modules/utility/core/utilities.c
+Modules/utils/utility
+  └── ../../../modules/utils/utility/core/utilities.c
 ```
 
 Include Paths 当前包含：
@@ -56,7 +56,7 @@ Include Paths 当前包含：
 ```text
 ../Core/Inc
 ../app/include
-../../../modules/utility/include
+../../../modules/utils/utility/include
 ../Drivers/STM32F1xx_HAL_Driver/Inc
 ../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy
 ../Drivers/CMSIS/Device/ST/STM32F1xx/Include
@@ -67,7 +67,7 @@ Include Paths 当前包含：
 
 ## 3. 最快路径：utility 已经接好
 
-**utility** 不依赖硬件，已经加入 Keil 的 **Modules/utility** 组和 Include Paths。
+**utility** 不依赖硬件，已经加入 Keil 的 **Modules/utils/utility** 组和 Include Paths。
 
 在 **app/src/app_main.c** 里直接包含公共头：
 
@@ -94,7 +94,7 @@ float duty = clamp_float(1.5f, 0.0f, 1.0f);
 模块结构：
 
 ```text
-modules/w25q80/
+modules/drivers/devices/w25q80/
 ├── include/
 │   └── w25q80.h
 ├── core/
@@ -125,13 +125,13 @@ demo/stm32f1_demo/MDK-ARM/stm32f1_demo.uvprojx
 
 在 Keil 的 Project 窗口：
 
-1. 右键 **Modules/utility**，选择 **Add Group...**，组名写 **Modules/w25q80**。
-2. 右键 **Modules/w25q80**，选择 **Add Existing Files to Group 'Modules/w25q80'...**。
+1. 右键 **Modules/utils/utility**，选择 **Add Group...**，组名写 **Modules/drivers/devices/w25q80**。
+2. 右键 **Modules/drivers/devices/w25q80**，选择 **Add Existing Files to Group 'Modules/drivers/devices/w25q80'...**。
 3. 添加：
 
 ```text
-modules/w25q80/core/w25q80.c
-modules/w25q80/port/stm32_w25q80_port.c
+modules/drivers/devices/w25q80/core/w25q80.c
+modules/drivers/devices/w25q80/port/stm32_w25q80_port.c
 ```
 
 不要添加 **esp32_w25q80_port.c**，那是 ESP32 的 port。
@@ -139,8 +139,8 @@ modules/w25q80/port/stm32_w25q80_port.c
 Keil 工程位于 **MDK-ARM**，所以文件路径最终类似：
 
 ```text
-../../../modules/w25q80/core/w25q80.c
-../../../modules/w25q80/port/stm32_w25q80_port.c
+../../../modules/drivers/devices/w25q80/core/w25q80.c
+../../../modules/drivers/devices/w25q80/port/stm32_w25q80_port.c
 ```
 
 ### 4.2 加 Include Paths
@@ -148,13 +148,13 @@ Keil 工程位于 **MDK-ARM**，所以文件路径最终类似：
 打开 **Options for Target** → **C/C++** → **Include Paths**，新增：
 
 ```text
-../../../modules/w25q80/include
-../../../modules/w25q80/port
+../../../modules/drivers/devices/w25q80/include
+../../../modules/drivers/devices/w25q80/port
 ```
 
 **include/** 给应用包含 **w25q80.h**，**port/** 给 **w25q80.c** 包含 **w25q80_port.h**。
 
-原有的 **../../../modules/utility/include** 保留。
+原有的 **../../../modules/utils/utility/include** 保留。
 
 ### 4.3 打开 HAL SPI，并加入 SPI 源文件
 
@@ -261,7 +261,7 @@ PA4 是 CS，由 **w25q80** port 自己配成 GPIO 输出，不要在这里配�
 
 ### 4.5 给 port 补 hspi1 声明，并打开 DWT
 
-**modules/w25q80/port/stm32_w25q80_port.c** 直接用了 **&hspi1**，但它没有包含 **main.h**。在这个文件顶部 include 之后加一行：
+**modules/drivers/devices/w25q80/port/stm32_w25q80_port.c** 直接用了 **&hspi1**，但它没有包含 **main.h**。在这个文件顶部 include 之后加一行：
 
 ```c
 extern SPI_HandleTypeDef hspi1;
@@ -366,7 +366,7 @@ Flash -> Download
 检查：
 
 ```text
-modules/<模块>/port/stm32_*.c
+modules/<分类>/<模块>/port/stm32_*.c
 ```
 
 如果只有 **esp32_*.c**，或者 port 里包含 **stm32f4xx_hal.h**、**stm32h7xx_hal.h**，不能直接用于 F1。
@@ -376,8 +376,8 @@ modules/<模块>/port/stm32_*.c
 添加：
 
 ```text
-modules/<模块>/core/*.c
-modules/<模块>/port/stm32_*.c
+modules/<分类>/<模块>/core/*.c
+modules/<分类>/<模块>/port/stm32_*.c
 ```
 
 不要添加其他平台的 port。
@@ -387,8 +387,8 @@ modules/<模块>/port/stm32_*.c
 添加：
 
 ```text
-../../../modules/<模块>/include
-../../../modules/<模块>/port
+../../../modules/<分类>/<模块>/include
+../../../modules/<分类>/<模块>/port
 ```
 
 如果模块依赖另一个仓库模块，把依赖模块的 include 路径也加上。
@@ -528,8 +528,8 @@ CubeMX 会生成 **hspi1**、**MX_SPI1_Init**、**HAL_SPI_MspInit**、**HAL_SPI_
   - **ws2812/port/stm32_timer+dma.c**
 - **USB Host/FatFS**：
   - **udisk/port/stm32_udisk_port.c** 需要 STM32 USB Host 和 FatFS，不是当前模板的一部分。
-- **头文件接口示例**：
-  - **modules/port demo** 下的 i2c/spi/uart/can 只有接口和空实现，不是可编译驱动。
+- **共享接口与移植模板**：
+  - 共享 i2c/spi/uart/can 接口头在 **framework/include/**，可空实现模板在 **examples/port_examples/**；二者都不是可编译驱动。
 
 已知需要的小修正：
 
@@ -570,10 +570,10 @@ CubeMX 会生成 **hspi1**、**MX_SPI1_Init**、**HAL_SPI_MspInit**、**HAL_SPI_
   → **stm32_w25q80_port.c** 没有加入 Keil。
 
 - **w25q80.h: No such file or directory**
-  → Include Paths 少了 **../../../modules/w25q80/include**。
+  → Include Paths 少了 **../../../modules/drivers/devices/w25q80/include**。
 
 - **w25q80_port.h: No such file or directory**
-  → Include Paths 少了 **../../../modules/w25q80/port**。
+  → Include Paths 少了 **../../../modules/drivers/devices/w25q80/port**。
 
 - **swi2c/encoder/ina226/bq40z80 编译报 F4 头文件**
   → 这些 port 目前是 **stm32f4xx_hal.h**，不能直接用于 F1；需要先写 F1 port。
@@ -588,11 +588,11 @@ CubeMX 会生成 **hspi1**、**MX_SPI1_Init**、**HAL_SPI_MspInit**、**HAL_SPI_
 
 ## 9. 新增模块检查清单
 
-- [ ] **modules/<模块>/include/<模块>.h** 存在，是公共 API。
-- [ ] **modules/<模块>/core/*.c** 存在。
-- [ ] **modules/<模块>/port/stm32_*.c** 存在，且是 F1 HAL。
-- [ ] Keil 的 **Modules/<模块>** 组包含 core 和 STM32 port 的 .c。
-- [ ] Include Paths 包含 **modules/<模块>/include** 和 **modules/<模块>/port**。
+- [ ] **modules/<分类>/<模块>/include/<模块>.h** 存在，是公共 API。
+- [ ] **modules/<分类>/<模块>/core/*.c** 存在。
+- [ ] **modules/<分类>/<模块>/port/stm32_*.c** 存在，且是 F1 HAL。
+- [ ] Keil 的 **Modules/<分类>/<模块>** 组包含 core 和 STM32 port 的 .c。
+- [ ] Include Paths 包含 **modules/<分类>/<模块>/include** 和 **modules/<分类>/<模块>/port**。
 - [ ] 对应 HAL 源文件已加入 Keil 的 HAL 组。
 - [ ] **stm32f1xx_hal_conf.h** 已打开对应 **HAL_XXX_MODULE_ENABLED**。
 - [ ] port 需要的 HAL handle 已定义并初始化。

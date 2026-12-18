@@ -1,15 +1,19 @@
-# mycode — 嵌入式驱动模块库
+# mycode — 嵌入式软件框架与模块库
 
-本仓库用于积累可复用的嵌入式驱动模块，主要面向 ESP-IDF / ESP32（FreeRTOS），部分模块带有
-STM32 port。模块按“可复制到实际工程”的方式组织；仓库同时提供 ESP32-S3 和 STM32F1 两个
-demo，用来演示模块接入、外设配置和典型使用方式。
+本仓库用于积累可复用的嵌入式软件模块，主要面向 ESP-IDF / ESP32（FreeRTOS），部分模块带有
+STM32 port。共享总线接口头集中在 `framework/include/`，可复用模块按软件能力分类放在
+`modules/`；仓库同时提供 ESP32-S3 和 STM32F1 两个 demo，以及 `examples/` 下的集成和移植参考。
 
 **模块库不是固件工程。** 不要期望一次编译整个 `modules/`；实际参与编译的是 demo 在
 `DEMO_MODULES` 中选中的模块。当前没有自动化测试，验证主要依赖 demo 构建和上板检查。
 
 ## 当前状态
 
-- `modules/` 是可复用驱动库，模块完成度不同；`mqtt`、`uart` 仍是未完成代码。
+- `framework/include/` 提供 SPI/I2C/UART/CAN 共享接口头；模块的平台 port 实现仍在各模块
+  `port/` 中，尚未迁移到 `platform/`。
+- `modules/` 按 `drivers/`、`protocols/`、`services/`、`components/`、`utils/` 分类，
+  模块完成度不同；`mqtt`、`uart` 仍是未完成代码。
+- `examples/` 存放 port 移植模板、BQ40Z80 集成示例和 service-table 参考代码，它们不是模块。
 - `demo/esp32s3_demo/` 是 ESP-IDF 5.x 工程，可构建、烧录和监视。
 - `demo/stm32f1_demo/` 是 Keil MDK + STM32F1 HAL 裸机工程；当前只接入了 `utility`。
   部分 STM32 port 面向 F4/H7 HAL，不能直接用于 F1，移植前先确认 port 文件里的 HAL 系列。
@@ -21,14 +25,32 @@ demo，用来演示模块接入、外设配置和典型使用方式。
 ## 目录
 
 ```text
-modules/                 可复用驱动模块（每个模块通常含 include/ core/ port/）
-  can_diag/              诊断协议栈容器：isotp/ 与 uds/
-  port demo/             共享总线接口类型与移植模板（使用时只取头文件，.c 不参与构建）
+framework/
+  include/               共享总线接口头（SPI/I2C/UART/CAN）
+modules/                 可复用软件模块
+  drivers/
+    bus/                 canif、swi2c、uart
+    devices/             bq40z80、eeprom、ina226、inmp441、w25q80
+    encoder/
+  protocols/             at、fct-protocol、isotp、uds、mqtt
+  services/              log-lib、sys_manager、udisk
+  components/            control/foc、imu、key、odrive_can、ws2812
+  utils/                 utility
+examples/
+  port_examples/         共享总线 .c 移植模板
+  module_examples/
+    bq40z80/             BQ40Z80 集成示例
+  service_table/         RTOS service-table 参考代码
+platform/                平台适配边界说明；port 实现迁移尚未完成
 demo/
   esp32s3_demo/          ESP-IDF 示例；CMake 清单式接入 modules
   stm32f1_demo/          Keil MDK 示例；手动接入 modules
 reference/               第三方参考实现（MultiButton、lwbtn 等）
 docs/
+  architecture/          框架整体架构规范
+  specs/                 模块开发与构建系统规范
+  guides/                操作指南
+  modules/               各模块设计和使用文档
   agents/                agent 工作流说明
   superpowers/           历史设计、方案和计划
 build/                   构建产物，不编辑、不提交
@@ -82,56 +104,60 @@ ESP32 demo 的模块清单和接入流程见 [demo/esp32s3_demo/README.md](demo/
 ## 模块目录
 
 “平台 port”列出仓库中已有实现文件的方向，不代表所有 port 都能直接用于 F1 或已经验证。
-**以各模块公共头和 `port/` 文件为准。**
+**以各模块公共头和 `port/` 文件为准。** 当前 port 实现仍在各模块的 `port/` 下；`platform/`
+目前只建立边界说明，尚未完成迁移。
 
-| 模块 | 用途 | 平台 port | 备注 |
+| 模块（`modules/` 下路径） | 用途 | 平台 port | 备注 |
 | --- | --- | --- | --- |
-| `at` | AT 指令事务、响应解析、URC 分发 | ESP32 | 依赖 `uart_port_driver_t` |
-| `bq40z80` | BQ40Z80 电量计，SMBus over I2C | ESP32 / STM32 | 模块根目录的 `bms.c/.h` 是集成示例，不属于分层模块本身 |
-| `canif` | CAN 接口层：PDU 路由、发送队列/确认、接收分发、bus-off 恢复 | ESP32 | 多实例 `canif_t`；UDS/ISO-TP 链路的 CAN 入口，不要与 `odrive_can` 同时初始化同一个控制器 |
-| `can_diag/isotp` | ISO 15765-2 传输层 | 无 port 文件 | 发送函数和毫秒时钟由应用注入；协议状态放在 handle 中 |
-| `can_diag/uds` | ISO 14229 诊断服务与刷写流程 | 无具体实现 | 依赖 ISO-TP；Flash、复位、通信控制等由应用实现 `uds_port.h` |
-| `eeprom` | 24Cxx（I2C）/ 25LCxx（SPI）EEPROM | ESP32 | I2C 使用 `i2c_transport_t`，SPI 使用 `spi_port_driver_t` |
-| `encoder` | 正交编码器计数、角度、速度 | ESP32 / STM32 | 单实例；参数在 `encoder_config.h` 中配置 |
-| `fault_log` | 故障记录、冻结帧、事件与开机历史持久化 | ESP32 | ESP32 port 使用 NVS |
-| `fct-protocol` | FCT 工装测试协议（串口上报） | ESP32 | 工位快照、LOG、终值状态；协议见模块内 `protocol.md` |
-| `foc` | FOC 数学库、电流环和三相 PWM 下发接口 | ESP32 | port 使用 LEDC；电机参数走模块配置 |
-| `imu` | ICM-42688-P IMU（SPI） | ESP32 | 内部封装 `icm42688` 子驱动 |
-| `ina226` | INA226 电流/功率监测 | ESP32 / STM32 | 通过 I2C transport 访问 |
-| `inmp441` | INMP441 I2S MEMS 麦克风 | ESP32 | 读取立体声/24bit 原始采样 |
-| `key` | 多按键扫描、消抖、单击/双击/长按/重复 | ESP32 / STM32 | 单实例、配置表驱动；回调随配置表传入 |
-| `log-lib` | 分级日志、时间戳、颜色输出 | ESP32 / STM32 | 驱动表通过 config 注入 |
-| `mqtt` | MQTT 数据结构草图 | 无 | **未完成**，只有类型定义和一个空的 `mqtt_task()` 占位，没有可用 API |
-| `odrive_can` | ODrive 电机 CAN 协议 | ESP32 | 使用共享的 `can_port_driver_t`，自带独立 TWAI port，尚未接入 `canif` |
-| `port demo` | 共享 SPI/I2C/UART/CAN 接口类型和移植模板 | 无实现 | 使用时只取头文件；`.c` 是空桩，不参与构建；目录名含空格 |
-| `swi2c` | GPIO 模拟 I2C，向上提供 `i2c_transport_t` | STM32 | 位操作细节封装在 port 内 |
-| `sys_manager` | 系统错误位掩码与状态辅助 | 无 | 纯逻辑，无硬件依赖 |
-| `uart` | UART 帧解析草图 | 无 | **未完成**，头文件尚未形成可编译接口 |
-| `udisk` | USB Host U 盘 + FatFS 数据记录 | STM32 | 需要 STM32 USB Host/FatFS |
-| `utility` | 限幅、类型转换、一阶低通等工具函数 | 无 | 纯逻辑 |
-| `w25q80` | W25Q80 SPI NOR Flash 读写、擦除、状态 | ESP32 / STM32 | 写前需要擦除；SPI host/引脚由 port 宏配置 |
-| `ws2812` | WS2812/WS2816 可寻址 RGB 灯带与灯效 | ESP32 / STM32 | ESP32 使用 RMT；STM32 有 GPIO 和 Timer+DMA 两种 port |
+| `drivers/bus/canif` | CAN 接口层：PDU 路由、发送队列/确认、接收分发、bus-off 恢复 | ESP32 | 多实例 `canif_t`；UDS/ISO-TP 链路的 CAN 入口，不要与 `odrive_can` 同时初始化同一个控制器 |
+| `drivers/bus/swi2c` | GPIO 模拟 I2C，向上提供 `i2c_transport_t` | STM32 | 位操作细节封装在 port 内 |
+| `drivers/bus/uart` | UART 帧解析草图 | 无 | **未完成**，头文件尚未形成可编译接口 |
+| `drivers/encoder` | 正交编码器计数、角度、速度 | ESP32 / STM32 | 单实例；参数在 `encoder_config.h` 中配置 |
+| `drivers/devices/bq40z80` | BQ40Z80 电量计，SMBus over I2C | ESP32 / STM32 | 集成示例在 `examples/module_examples/bq40z80/`，不属于分层模块本身 |
+| `drivers/devices/eeprom` | 24Cxx（I2C）/ 25LCxx（SPI）EEPROM | ESP32 | I2C 使用 `i2c_transport_t`，SPI 使用 `spi_port_driver_t` |
+| `drivers/devices/ina226` | INA226 电流/功率监测 | ESP32 / STM32 | 通过 I2C transport 访问 |
+| `drivers/devices/inmp441` | INMP441 I2S MEMS 麦克风 | ESP32 | 读取立体声/24bit 原始采样 |
+| `drivers/devices/w25q80` | W25Q80 SPI NOR Flash 读写、擦除、状态 | ESP32 / STM32 | 写前需要擦除；SPI host/引脚由 port 宏配置 |
+| `protocols/at` | AT 指令事务、响应解析、URC 分发 | ESP32 | 依赖 `uart_port_driver_t` |
+| `protocols/fct-protocol` | FCT 工装测试协议（串口上报） | ESP32 | 工位快照、LOG、终值状态；协议见模块内 `protocol.md` |
+| `protocols/isotp` | ISO 15765-2 传输层 | 无 port 文件 | 发送函数和毫秒时钟由应用注入；协议状态放在 handle 中 |
+| `protocols/mqtt` | MQTT 数据结构草图 | 无 | **未完成**，只有类型定义和一个空的 `mqtt_task()` 占位，没有可用 API |
+| `protocols/uds` | ISO 14229 诊断服务与刷写流程 | 无具体实现 | 依赖 ISO-TP；Flash、复位、通信控制等由应用实现 `uds_port.h` |
+| `services/log-lib` | 分级日志、时间戳、颜色输出 | ESP32 / STM32 | 驱动表通过 config 注入 |
+| `services/sys_manager` | 系统错误位掩码与状态辅助 | 无 | 纯逻辑，无硬件依赖 |
+| `services/udisk` | USB Host U 盘 + FatFS 数据记录 | STM32 | 需要 STM32 USB Host/FatFS |
+| `components/control/foc` | FOC 数学库、电流环和三相 PWM 下发接口 | ESP32 | port 使用 LEDC；电机参数走模块配置 |
+| `components/imu` | ICM-42688-P IMU（SPI） | ESP32 | 内部封装 `icm42688` 子驱动 |
+| `components/key` | 多按键扫描、消抖、单击/双击/长按/重复 | ESP32 / STM32 | 单实例、配置表驱动；回调随配置表传入 |
+| `components/odrive_can` | ODrive 电机 CAN 协议 | ESP32 | 使用 `framework/include/can_port.h`，自带独立 TWAI port，尚未接入 `canif` |
+| `components/ws2812` | WS2812/WS2816 可寻址 RGB 灯带与灯效 | ESP32 / STM32 | ESP32 使用 RMT；STM32 有 GPIO 和 Timer+DMA 两种 port |
+| `utils/utility` | 限幅、类型转换、一阶低通等工具函数 | 无 | 纯逻辑 |
 
 以下内容不是模块：
 
-- `modules/main.c`、`modules/main.h`：RTOS 信号量/队列接口和 service-table 模式的参考代码，
-  不参与构建。
+- `framework/include/`：共享 SPI/I2C/UART/CAN 接口头，是模块依赖的公共契约，不是模块。
+- `examples/port_examples/`：共享总线 `.c` 移植模板，不参与构建。
+- `examples/module_examples/bq40z80/`：BQ40Z80 集成示例，依赖应用侧文件，不参与构建。
+- `examples/service_table/`：RTOS 信号量/队列接口和 service-table 模式的参考代码，不参与构建。
 - `demo/esp32s3_demo/main/ble/`：NimBLE 功能层，包含 GATT、服务、心跳和 BLE 日志。
 - `demo/esp32s3_demo/main/web_ota/`：SoftAP + HTTP 网页 OTA 功能层。
 - `reference/`：第三方参考源码。
-- `modules/can_diag/isotp/README.md`：上游 ISO-TP 资料，部分示例仍是旧接口名；当前 API 以
+- `modules/protocols/isotp/README.md`：上游 ISO-TP 资料，部分示例仍是旧接口名；当前 API 以
   `include/isotp.h` 为准。
 
 ## ESP32 demo 的模块接入方式
 
 ESP32 demo 不使用“每个模块自带 CMakeLists”的方式，而是：
 
-1. 在 `demo/esp32s3_demo/main/CMakeLists.txt` 的 `DEMO_MODULES` 中列出顶层模块；
-2. 在 `demo/esp32s3_demo/common/manifests/<模块>.cmake` 中列出该模块的 core 源文件、平台
-   port 源文件、include 目录和仓库内模块依赖；
+1. 在 `demo/esp32s3_demo/main/CMakeLists.txt` 的 `DEMO_MODULES` 中列出顶层模块的短名；
+2. 在 `demo/esp32s3_demo/common/manifests/<模块>.cmake` 中按
+   `${DEMO_MODULE_ROOT}/<分类>/<模块>` 列出该模块的 core 源文件、平台 port 源文件、include
+   目录和仓库内模块依赖；模块依赖 `framework/include/` 的共享接口头时，自行把
+   `${DEMO_FRAMEWORK_ROOT}/include` 加入 `DEMO_MODULE_INCLUDES`；
 3. 由 `common/demo_modules.cmake` 展开为 `DEMO_SRCS` 和 `DEMO_INC_DIRS`；
 4. 最后交给 `idf_component_register()` 和 `target_include_directories()`。
 
+`DEMO_MODULES` 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
 只有列进 `DEMO_MODULES`（或其 `DEMO_MODULE_DEPENDS`）的模块才会被编译。ESP-IDF 组件依赖
 写在 `PRIV_REQUIRES`，仓库内模块依赖写在模块清单的 `DEMO_MODULE_DEPENDS`，两者不要混用。
 BLE 和 Web OTA 是 demo 自己维护的显式源文件列表，不走模块清单。
@@ -144,6 +170,12 @@ BLE 和 Web OTA 是 demo 自己维护的显式源文件列表，不走模块清�
 | [CLAUDE.md](CLAUDE.md) | Claude Code 入口，指向通用规则和 Claude Code 侧的 agent 资料 |
 | [MODULE_DESIGN.md](MODULE_DESIGN.md) | 模块分层、port 抽象、实例模型、协议组合和设计模式 |
 | [CODING_STYLE.md](CODING_STYLE.md) | 命名、文件结构、类型、函数注释、分支注释和格式规范 |
+| [platform/README.md](platform/README.md) | Platform 与模块 port 的边界，以及后续迁移状态 |
+| [docs/architecture/framework-architecture.md](docs/architecture/framework-architecture.md) | 框架总体架构、模块分类、平台和运行环境边界 |
+| [docs/specs/module-development.md](docs/specs/module-development.md) | 模块开发规范（目标设计） |
+| [docs/specs/build-system.md](docs/specs/build-system.md) | 目标 CMake 构建系统规范（尚未实现） |
+| [docs/guides/README.md](docs/guides/README.md) | 操作指南索引 |
+| [docs/modules/README.md](docs/modules/README.md) | 模块文档索引 |
 | [demo/esp32s3_demo/README.md](demo/esp32s3_demo/README.md) | ESP32 demo 的模块清单和 CMake 接入教程 |
 | [demo/stm32f1_demo/README.md](demo/stm32f1_demo/README.md) | STM32F1 demo 的 Keil 接入教程和 port 现状 |
 | `docs/agents/` | issue tracker、triage 标签、领域文档工作流 |

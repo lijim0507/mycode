@@ -9,6 +9,7 @@ release/
 dependencies.lock
 .cache/
 .DS_Store
+.dsh-acl-report
 
 # Keil MDK (stm32f1_demo)
 demo/stm32f1_demo/MDK-ARM/stm32f1_demo/

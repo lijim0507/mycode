@@ -39,11 +39,13 @@
 - **BLE 和 Web OTA 在 demo 内。** 它们分别位于 `demo/esp32s3_demo/main/ble/` 和
   `main/web_ota/`；仓库没有 `modules/ble/`、`modules/ble_log/`。不要把 demo 功能层当成
   模块，也不要因为旧文档提到它们就恢复这些目录。
-- **模块完整度不同。** `mqtt` 和 `uart` 仍是未完成代码；`modules/port demo/` 主要是接口
-  类型和移植模板，其中 `.c` 是空桩，不参与构建。模块清单和平台 port 现状以 `README.md`
-  的模块表及实际 `port/` 文件为准。
-- **`modules/main.c`、`modules/main.h` 不是模块。** 它们是 service-table / RTOS 接口的
-  参考代码，不参与构建。
+- **模块按能力分类。** `modules/` 下分为 `drivers/`、`protocols/`、`services/`、
+  `components/`、`utils/`；模块完成度不同，`mqtt` 和 `uart` 仍是未完成代码。模块清单和
+  平台 port 现状以 `README.md` 的模块表及实际 `port/` 文件为准。
+- **共享接口与示例分离。** SPI/I2C/UART/CAN 共享接口头在 `framework/include/`，`.c` 移植
+  模板在 `examples/port_examples/`；模块集成示例和 service-table 参考代码在 `examples/`，
+  它们都不是 `modules/` 下的模块。`platform/` 目前只建立平台适配边界说明，模块 port
+  实现尚未迁出 `modules/`。
 - **`reference/` 是只读参考资料。** 不要修改、迁移或把它们接入构建，除非用户明确要求。
 - **`docs/superpowers/` 是历史资料。** 其中的方案可能已被后续提交推翻，不能直接当作当前
   架构规范。
@@ -96,7 +98,7 @@
   TWAI port 初始化控制器，尚未接入 CanIf。** 两者不能同时初始化同一个 TWAI 控制器。新增
   CAN 上层协议优先复用 CanIf 或有意识地与它共用控制器；迁移 ODrive 是独立任务，不要顺手做。
   不要让上层模块重复初始化控制器，也不要把 CanIf 的控制器初始化搬进 UDS。
-- 模块间共享的公共总线接口类型在 `modules/port demo/` 汇总（当前被部分模块使用），但
+- 模块间共享的公共总线接口类型在 `framework/include/` 汇总（当前被部分模块使用），但
   `canif` 有自己的 `canif_port_t`，其他模块也有专用 port 接口。新接口先查已有头文件，不要
   复制同名类型；确有专用需求时用模块前缀定义并在 port 头中声明。
 
@@ -151,14 +153,14 @@ STM32F1 demo（需要 Keil）：
 - 模块接入走 `demo/esp32s3_demo/common/manifests/<模块名>.cmake`，不是每个模块自己加
   `CMakeLists.txt`；不要在 `common/demo_modules.cmake` 中写死单个模块。
 - 清单通常只列该模块的 `core/` 和当前平台 `port/` 源文件、`include/`、`port/` 头文件目录和
-  仓库内模块依赖。模块根目录的集成示例不要默认列入。
+  仓库内模块依赖。模块位于 `modules/<分类>/<模块>/`，清单内用绝对路径指向该目录；模块名
+  本身仍是短名。集成示例在 `examples/`，不要默认列入。
 - 顶层模块名写 `main/CMakeLists.txt` 的 `DEMO_MODULES`；仓库内依赖写清单的
   `DEMO_MODULE_DEPENDS`；ESP-IDF 组件依赖写 `idf_component_register` 的 `PRIV_REQUIRES`，
   两类依赖不要混淆。
-- 路径优先用 `${DEMO_MODULE_ROOT}` 拼绝对路径；模块清单完整列出自己的源文件，不要依赖
-  glob。
-- `port demo/` 目录名带空格，作为 CMake 列表元素时必须按字符串处理。它当前只提供头文件
-  和空桩，不要把它 `.c` 加入 `DEMO_MODULE_FILES`。
+- 路径优先用 `${DEMO_MODULE_ROOT}` 拼绝对路径；共享接口头用 `${DEMO_FRAMEWORK_ROOT}`。
+  模块清单完整列出自己的源文件，不要依赖 glob。
+- `examples/` 下的移植模板不是模块，也不参与构建；不要把它们加入 `DEMO_MODULE_FILES`。
 - BLE 和 Web OTA 是 demo 功能层，源文件在 `main/CMakeLists.txt` 中显式维护；不要把它们
   改造成模块清单，除非用户明确要求重构。
 
@@ -184,5 +186,5 @@ STM32F1 demo（需要 Keil）：
 3. 新增/修改函数有符合 `CODING_STYLE.md` 的 Doxygen；关键分支有说明。
 4. 架构边界没有被破坏：core 不直接碰平台硬件，port 不接收硬件配置，模块不擅自创建任务。
 5. 能构建的 demo 已按环境实际构建；未构建、未烧录、未验证的部分在结果中明确说明。
-6. 文档结构和事实与实际目录一致，未把 `ble`、`web_ota`、`port demo` 等 demo/接口内容
+6. 文档结构和事实与实际目录一致，未把 `ble`、`web_ota`、`examples/` 示例或共享接口头
    误写成普通模块。
