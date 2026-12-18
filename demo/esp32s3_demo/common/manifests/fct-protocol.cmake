@@ -6,7 +6,7 @@ set(DEMO_MODULE_FILES
 )
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/protocols/fct-protocol/port/esp32_fct_port.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/fct-protocol/esp32_fct_port.c"
     )
 else()
     message(FATAL_ERROR "fct-protocol: 未适配平台 ${DEMO_PLATFORM}")

@@ -39,7 +39,7 @@ typedef struct ws2812_driver {
 /**
  * @brief  获取当前平台的 WS2812 硬件驱动实例
  * @return 驱动实例指针，调用失败返回 NULL
- * @note   根据编译时选中的 port/*.c 文件返回对应的驱动实现
+ * @note   根据编译时从 platform/ 中选中的实现文件返回对应的驱动
  */
 const ws2812_driver_t *ws2812_port_get_driver(void);
 

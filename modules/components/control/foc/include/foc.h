@@ -28,7 +28,7 @@ extern "C" {
 /****************************************************************************/
 
 /*
- * FOC 硬件抽象驱动表：由具体平台实现（如 port/esp32_foc_port.c），
+ * FOC 硬件抽象驱动表：由具体平台实现（如 platform/esp32/esp32s3/foc/esp32_foc_port.c），
  * 在 foc_init() 内部通过 foc_port_get_driver() 获取。
  */
 typedef struct foc_driver

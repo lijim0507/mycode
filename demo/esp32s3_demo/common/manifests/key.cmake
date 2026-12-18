@@ -8,7 +8,7 @@ set(DEMO_MODULE_FILES
 )
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/components/key/port/esp32_key_port.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/key/esp32_key_port.c"
     )
 else()
     message(FATAL_ERROR "key: 未适配平台 ${DEMO_PLATFORM}")

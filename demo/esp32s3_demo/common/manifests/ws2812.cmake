@@ -9,11 +9,11 @@ set(DEMO_MODULE_FILES
 
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/components/ws2812/port/esp32_rmt.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/ws2812/esp32_rmt.c"
     )
-elseif(DEMO_PLATFORM STREQUAL "stm32f1")
+elseif(DEMO_PLATFORM STREQUAL "stm32h7")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/components/ws2812/port/stm32_gpio.c"
+        "${DEMO_PLATFORM_ROOT}/stm32/stm32h7/ws2812/stm32_gpio.c"
     )
 else()
     message(FATAL_ERROR "ws2812: 未适配平台 ${DEMO_PLATFORM}")

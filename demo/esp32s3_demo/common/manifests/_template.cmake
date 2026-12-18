@@ -13,11 +13,11 @@ set(DEMO_MODULE_FILES
 )
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<分类>/sample/port/esp32_sample_port.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/sample/esp32_sample_port.c"
     )
 elseif(DEMO_PLATFORM STREQUAL "stm32f1")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<分类>/sample/port/stm32_sample_port.c"
+        "${DEMO_PLATFORM_ROOT}/stm32/stm32f1/sample/stm32_sample_port.c"
     )
 else()
     message(FATAL_ERROR "sample: 未适配平台 ${DEMO_PLATFORM}")

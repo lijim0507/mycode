@@ -19,6 +19,8 @@ get_filename_component(DEMO_REPO_ROOT "${DEMO_COMMON_DIR}/../../.." ABSOLUTE)
 set(DEMO_MODULE_ROOT "${DEMO_REPO_ROOT}/modules")
 # 共享总线接口头位于 framework/include；需要它们的模块清单自行加入 include 路径。
 set(DEMO_FRAMEWORK_ROOT "${DEMO_REPO_ROOT}/framework")
+# 平台 port 实现位于 platform/<vendor>/<series>/；port 接口头仍在模块的 port/ 目录。
+set(DEMO_PLATFORM_ROOT "${DEMO_REPO_ROOT}/platform")
 
 if(NOT DEMO_PLATFORM)
     message(FATAL_ERROR "请先设置 DEMO_PLATFORM（ESP32 demo 固定为 esp32）")
