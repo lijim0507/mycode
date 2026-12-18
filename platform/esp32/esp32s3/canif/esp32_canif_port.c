@@ -4,10 +4,11 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#include "freertos/task.h"
 
 #include "driver/twai.h"
+
+#include "os/os_mutex.h"
+#include "os/os_time.h"
 
 #include "canif_port.h"
 
@@ -61,7 +62,7 @@ static int esp32_canif_set_controller(void *ctx, int start);
 /*                          Global Variables                                */
 /****************************************************************************/
 
-static SemaphoreHandle_t g_canif_lock;
+static os_mutex_t g_canif_lock;
 static uint8_t g_canif_initialized;
 
 static const canif_port_ops_t g_esp32_canif_ops = {
@@ -101,7 +102,7 @@ const canif_port_t *canif_port_get_driver(void)
  */
 uint32_t canif_port_get_ms(void)
 {
-    return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+    return os_time_get_ms();
 }
 
 /**
@@ -111,12 +112,16 @@ uint32_t canif_port_get_ms(void)
  */
 int canif_port_lock_init(void)
 {
-    if (g_canif_lock == NULL)
+    ef_err_t ret;
+
+    ret = os_mutex_create(&g_canif_lock);
+    /* 首次创建和重复初始化都视为成功，保持锁初始化幂等。 */
+    if ((ret == EF_OK) || (ret == EF_ERR_ALREADY_INIT))
     {
-        g_canif_lock = xSemaphoreCreateMutex();
+        return 0;
     }
 
-    return (g_canif_lock != NULL) ? 0 : -1;
+    return -1;
 }
 
 /**
@@ -124,10 +129,8 @@ int canif_port_lock_init(void)
  */
 void canif_port_lock(void)
 {
-    if (g_canif_lock != NULL)
-    {
-        (void)xSemaphoreTake(g_canif_lock, portMAX_DELAY);
-    }
+    /* 端口未初始化时 os_mutex_lock 返回错误，这里沿用“无锁可加则直接返回”的旧行为。 */
+    (void)os_mutex_lock(&g_canif_lock, OS_WAIT_FOREVER);
 }
 
 /**
@@ -135,10 +138,8 @@ void canif_port_lock(void)
  */
 void canif_port_unlock(void)
 {
-    if (g_canif_lock != NULL)
-    {
-        (void)xSemaphoreGive(g_canif_lock);
-    }
+    /* 与加锁一致，未初始化时忽略错误；加锁成功后释放必须成功。 */
+    (void)os_mutex_unlock(&g_canif_lock);
 }
 
 /****************************************************************************/

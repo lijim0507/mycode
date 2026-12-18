@@ -3,12 +3,14 @@
 /****************************************************************************/
 #include "ws2812_port.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #include "driver/rmt_tx.h"
 #include "driver/gpio.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
+#include "esp_attr.h"
+
+#include "os/os_sem.h"
 
 /****************************************************************************/
 /*								Macros										*/
@@ -63,7 +65,7 @@ typedef struct {
     rmt_channel_handle_t   tx_channel;
     rmt_encoder_handle_t   bytes_encoder;
     gpio_num_t             gpio_num;
-    SemaphoreHandle_t      tx_sem;
+    os_sem_t               tx_sem;
     bool                   busy;
 } esp32_rmt_ctx_t;
 
@@ -101,13 +103,16 @@ static bool IRAM_ATTR rmt_tx_done_cb(rmt_channel_handle_t tx_chan,
                                       const rmt_tx_done_event_data_t *edata,
                                       void *user_ctx)
 {
+    bool higher_priority_task_woken = false;
+
     (void)tx_chan;
     (void)edata;
     (void)user_ctx;
-    BaseType_t high_task_wakeup = pdFALSE;
-    xSemaphoreGiveFromISR(g_rmt_ctx.tx_sem, &high_task_wakeup);
+
+    /* 回调只报告唤醒状态，由 RMT 驱动在 ISR 退出时按返回值完成切换。 */
+    (void)os_sem_give_from_isr(&g_rmt_ctx.tx_sem, &higher_priority_task_woken);
     g_rmt_ctx.busy = false;
-    return (high_task_wakeup == pdTRUE);
+    return higher_priority_task_woken;
 }
 
 /**
@@ -118,14 +123,16 @@ static bool IRAM_ATTR rmt_tx_done_cb(rmt_channel_handle_t tx_chan,
  */
 static int esp32_rmt_init(void)
 {
+    ef_err_t sem_ret;
     gpio_num_t gpio_num = WS2812_ESP32_GPIO_NUM;
 
     g_rmt_ctx.gpio_num = gpio_num;
 
-    /* 创建发送完成信号量 */
-    g_rmt_ctx.tx_sem = xSemaphoreCreateBinary();
-    if (!g_rmt_ctx.tx_sem)
+    /* 创建发送完成二值信号量 */
+    sem_ret = os_sem_create(&g_rmt_ctx.tx_sem, 0U, 1U);
+    if (sem_ret != EF_OK)
     {
+        /* 没有完成信号量无法通知发送结束，初始化失败。 */
         return -1;
     }
 
@@ -142,7 +149,7 @@ static int esp32_rmt_init(void)
     esp_err_t ret = rmt_new_tx_channel(&tx_chan_cfg, &g_rmt_ctx.tx_channel);
     if (ret != ESP_OK)
     {
-        vSemaphoreDelete(g_rmt_ctx.tx_sem);
+        (void)os_sem_delete(&g_rmt_ctx.tx_sem);
         return -2;
     }
 
@@ -172,7 +179,7 @@ static int esp32_rmt_init(void)
     if (ret != ESP_OK)
     {
         rmt_del_channel(g_rmt_ctx.tx_channel);
-        vSemaphoreDelete(g_rmt_ctx.tx_sem);
+        (void)os_sem_delete(&g_rmt_ctx.tx_sem);
         return -3;
     }
 
@@ -182,7 +189,7 @@ static int esp32_rmt_init(void)
     {
         rmt_del_encoder(g_rmt_ctx.bytes_encoder);
         rmt_del_channel(g_rmt_ctx.tx_channel);
-        vSemaphoreDelete(g_rmt_ctx.tx_sem);
+        (void)os_sem_delete(&g_rmt_ctx.tx_sem);
         return -4;
     }
 
@@ -224,7 +231,8 @@ static int esp32_rmt_is_busy(void)
 {
     if (g_rmt_ctx.busy)
     {
-        if (xSemaphoreTake(g_rmt_ctx.tx_sem, 0) == pdTRUE)
+        /* 非阻塞获取完成信号；没有信号说明 RMT 仍在发送。 */
+        if (os_sem_take(&g_rmt_ctx.tx_sem, OS_NO_WAIT) == EF_OK)
         {
             g_rmt_ctx.busy = false;
         }
@@ -244,9 +252,10 @@ static int esp32_rmt_deinit(void)
         rmt_del_encoder(g_rmt_ctx.bytes_encoder);
         rmt_del_channel(g_rmt_ctx.tx_channel);
     }
-    if (g_rmt_ctx.tx_sem)
+    if (g_rmt_ctx.tx_sem.handle != NULL)
     {
-        vSemaphoreDelete(g_rmt_ctx.tx_sem);
+        /* 只有已创建的信号量才需要删除。 */
+        (void)os_sem_delete(&g_rmt_ctx.tx_sem);
     }
     memset(&g_rmt_ctx, 0, sizeof(g_rmt_ctx));
     return 0;

@@ -22,6 +22,7 @@ endif()
 set(DEMO_MODULE_INCLUDES
     "${DEMO_MODULE_ROOT}/components/ws2812/include"
     "${DEMO_MODULE_ROOT}/components/ws2812/port"
+    "${DEMO_FRAMEWORK_ROOT}/include"
 )
 set(DEMO_MODULE_DEPENDS "")
 

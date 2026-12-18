@@ -14,5 +14,6 @@ endif()
 set(DEMO_MODULE_INCLUDES
     "${DEMO_MODULE_ROOT}/drivers/bus/canif/include"
     "${DEMO_MODULE_ROOT}/drivers/bus/canif/port"
+    "${DEMO_FRAMEWORK_ROOT}/include"
 )
 set(DEMO_MODULE_DEPENDS "")
