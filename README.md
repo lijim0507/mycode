@@ -124,6 +124,10 @@ ESP32 demo 的模块清单和接入流程见 [demo/esp32s3_demo/README.md](demo/
 **以各模块公共头、`port/` 接口头和 `platform/` 下的实现为准。** 当前已有平台的 port `.c`
 位于 `platform/mcu/<vendor>/<series>/<模块>/`，模块 `port/` 只保留接口头。
 
+模块不创建任务，也不提供内建任务循环；需要周期推进的模块提供 `process`/`scan`/`update` 等
+单步入口，由 demo 或应用按运行环境在主循环或任务中调用。`os_task_create()` 属于 RTOS 侧的
+应用组装能力，裸机不提供任务调度。
+
 | 模块（`modules/` 下路径） | 用途 | 平台 port | 备注 |
 | --- | --- | --- | --- |
 | `drivers/bus/canif` | CAN 接口层：PDU 路由、发送队列/确认、接收分发、bus-off 恢复 | ESP32 | 多实例 `canif_t`；UDS/ISO-TP 链路的 CAN 入口，不要与 `odrive_can` 同时初始化同一个控制器；port 使用 OS mutex/time，TWAI tick 换算仍属平台细节 |
@@ -138,7 +142,7 @@ ESP32 demo 的模块清单和接入流程见 [demo/esp32s3_demo/README.md](demo/
 | `protocols/at` | AT 指令事务、响应解析、URC 分发 | ESP32 | 依赖 `uart_port_driver_t` |
 | `protocols/fct-protocol` | FCT 工装测试协议（串口上报） | ESP32 | 工位快照、LOG、终值状态；协议见模块内 `protocol.md` |
 | `protocols/isotp` | ISO 15765-2 传输层 | 无 port 文件 | 发送函数和毫秒时钟由应用注入；协议状态放在 handle 中 |
-| `protocols/mqtt` | MQTT 数据结构草图 | 无 | **未完成**，只有类型定义和一个空的 `mqtt_task()` 占位，没有可用 API |
+| `protocols/mqtt` | MQTT 数据结构草图 | 无 | **未完成**，只有类型定义，没有可用 API；不提供任务入口 |
 | `protocols/uds` | ISO 14229 诊断服务与刷写流程 | 无具体实现 | 依赖 ISO-TP；Flash、复位、通信控制等由应用实现 `uds_port.h` |
 | `services/log-lib` | 分级日志、时间戳、颜色输出 | ESP32 / STM32 | 驱动表通过 config 注入 |
 | `services/sys_manager` | 系统错误位掩码与状态辅助 | 无 | 纯逻辑，无硬件依赖 |

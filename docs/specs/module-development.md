@@ -114,7 +114,7 @@
 - 缓冲区容量。
 - 最大并发数量。
 - 是否使用动态内存。
-- 是否需要独立任务。
+- 调用周期和上下文要求（模块自身不创建任务）。
 - 是否存在阻塞操作。
 
 默认优先采用静态内存分配。
@@ -599,19 +599,14 @@ void ModemTask(void *argument)
 
 ### 9.2 任务管理
 
-模块默认不创建独立 RTOS Task。
+模块不创建任务，也不提供内建任务循环或 `*_task()` 入口。需要周期推进时，模块提供
+`process` / `scan` / `update` 等单步入口，由 Application 或 Runtime Integration 根据运行环境
+决定在主循环还是任务中调用，并决定任务栈、优先级和执行周期。
 
-如果模块需要提供独立任务运行模式，应将其定义为可选运行适配，并明确：
-
-- 任务栈大小。
-- 任务优先级。
-- 执行周期。
-- 任务创建和销毁方式。
-- 资源占用。
-
-任务创建权原则上属于 Application 或系统集成层。应用层需要创建任务时，可通过
-`framework/include/os/os_task.h` 的 `os_task_create()` 使用项目选择的 OS 实现；模块自身仍然
-不创建任务。
+任务创建权属于 Application 或 Runtime Integration。RTOS 应用组装层可以通过
+`framework/include/os/os_task.h` 的 `os_task_create()` 创建任务；这是 RTOS 侧的实现选择，
+不是跨运行环境的业务契约。裸机不提供任务调度，`os_task_create()` 返回 `EF_ERR_NOT_SUPPORT`。
+跨运行环境复用的业务逻辑不得依赖任务创建，也不应假设调用方一定是任务。
 
 ### 9.3 ISR 约束
 

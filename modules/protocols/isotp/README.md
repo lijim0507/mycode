@@ -76,8 +76,8 @@ You can use isotp-c in the following way:
                 isotp_on_can_message(&g_link, data, len);
             }
             
-            /* Poll link to handle multiple frame transmition */
-            isotp_poll(&g_link);
+            /* Process link to handle multiple frame transmition */
+            isotp_process(&g_link);
             
             /* You can receive message with isotp_receive.
                payload is upper layer message buffer, usually UDS;
@@ -115,7 +115,7 @@ You can use isotp-c in the following way:
     }
 ```
     
-You can call isotp_poll as frequently as you want, as it internally uses isotp_user_get_ms to measure timeout occurences.
+You can call isotp_process as frequently as you want, as it internally uses isotp_user_get_ms to measure timeout occurences.
 If you need handle functional addressing, you must use two separate links, one for each.
 
 ```C
@@ -159,9 +159,9 @@ If you need handle functional addressing, you must use two separate links, one f
                 }
             } 
             
-            /* Poll link to handle multiple frame transmition */
-            isotp_poll(&g_phylink);
-            isotp_poll(&g_funclink);
+            /* Process link to handle multiple frame transmition */
+            isotp_process(&g_phylink);
+            isotp_process(&g_funclink);
             
             /* You can receive message with isotp_receive.
                payload is upper layer message buffer, usually UDS;

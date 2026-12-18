@@ -250,7 +250,7 @@ port 接口的 init 不接收硬件配置：
   改写。
 - 建议 `deinit` 在未初始化时可安全返回成功，并释放本模块持有的硬件/锁；如果某个模块的
   deinit 不能重复调用，要在公共头声明。
-- init 负责清空/建立本模块的运行状态；不默认创建任务。任务由应用创建。
+- init 负责清空/建立本模块的运行状态；不创建任务。任务由应用/Runtime Integration 创建。
 
 ### 4.3 事件回调的注册方式
 
@@ -263,7 +263,7 @@ port 接口的 init 不接收硬件配置：
 
 选择哪种方式由实例生命周期和注册时机决定。新增 API 必须明确：
 
-- 回调在哪个上下文执行（`poll`/`scan` 的调用任务、ISR、接收任务等）；
+- 回调在哪个上下文执行（`process`/`scan` 的调用任务、ISR、接收任务等）；
 - 回调期间数据指针的有效期；
 - 回调是否允许阻塞、能否重入、失败如何处理；
 - 传 `NULL` 是否表示取消注册，以及未初始化时的行为。
@@ -273,14 +273,17 @@ port 接口的 init 不接收硬件配置：
 
 ### 4.4 任务和并发
 
-模块默认不创建 RTOS 任务。需要周期推进的模块提供非阻塞入口：
+模块不创建 RTOS 任务，也不提供内建任务循环或 `*_task()` 入口。需要周期推进的模块提供单步入口
+（是否阻塞按各模块公共头说明）：
 
-- `canif_poll()` / `isotp_poll()` / `uds_poll()` / `fct_poll()`；
-- `key_scan()` 等扫描函数由应用周期调用。
+- `canif_process()` / `isotp_process()` / `uds_process()` / `fct_process()`；
+- `key_scan()` / `imu_update()` / `udisk_process()` 等函数由应用按需调用。
 
-应用决定主循环或任务、周期、栈和优先级。模块要在公共头写清线程模型：是否加锁、哪些 API
-可以在 ISR 调用、哪些 API 只能由单一 poll owner 调用、配置表是否必须静态存储。例如
-例如 `canif` 的回调和 `canif_poll()` 上下文不同，不能只看函数名假设线程安全。
+应用/Runtime Integration 决定使用主循环还是任务，以及周期、栈和优先级。OSAL 的任务接口只供
+RTOS 侧的 Runtime Integration 使用，裸机不提供任务调度并返回 `EF_ERR_NOT_SUPPORT`；它不是
+跨运行环境复用的业务契约。模块要在公共头写清线程模型：是否加锁、哪些 API 可以在 ISR 调用、
+哪些 API 只能由单一 process owner 调用、配置表是否必须静态存储。例如 `canif` 的回调和
+`canif_process()` 上下文不同，不能只看函数名假设线程安全。
 
 ## 5. 数据所有权和缓冲区
 
@@ -313,7 +316,7 @@ port 接口的 init 不接收硬件配置：
  │        ├── send 回调 ──> CanIf 的原始发送 API
  │        └── get_ms 回调
  ├── ISO-TP 模块级配置（应用调用 isotp_init 注入 send/get_ms）
- └── CanIf（应用周期调用 canif_poll）
+ └── CanIf（应用周期调用 canif_process）
      ├── Rx PDU 回调 ──> uds_feed_can_message()
      └── canif_port / TWAI 控制器
 ```
@@ -325,7 +328,7 @@ port 接口的 init 不接收硬件配置：
    `canif_transmit_raw()` 或应用自己的出口。
 3. 应用调用 `uds_init()`；UDS 初始化自己的 ISO-TP handle 并注册接收回调。
 4. 应用把 UDS 请求 ID 的 Rx PDU 回调接到 `uds_feed_can_message()`。
-5. 应用在任务中调用 `canif_poll()` 和 `uds_poll()`。ISO-TP 组好的 CAN 帧通过发送回调进入
+5. 应用在任务中调用 `canif_process()` 和 `uds_process()`。ISO-TP 组好的 CAN 帧通过发送回调进入
    CanIf；`canif_transmit_raw()` 只有入队结果，没有异步发送确认。CanIf 的 TX confirm 只对
    配置了 `confirm` 的 Tx PDU 生效，不能假设原始帧路径也有确认回调。
 
@@ -341,7 +344,7 @@ port 接口的 init 不接收硬件配置：
   独立 TWAI 初始化。把 ODrive 迁移到 CanIf 属于接口级改造，必须有单独任务和调用方确认。
 - UDS 的 `uds_init()` 负责自己的 ISO-TP handle，不会替代应用对 `isotp_init()` 的调用。
 - 上层不直接依赖具体 TWAI/STM32 CAN 实现，而是通过 CanIf port 或应用注入的发送函数。
-- 接收回调中只搬运数据和置标志；复杂解析放到 `uds_poll()` 或应用任务中。
+- 接收回调中只搬运数据和置标志；复杂解析放到 `uds_process()` 或应用任务中。
 
 ### 6.2 总线复用
 
@@ -365,7 +368,7 @@ SPI 由应用装配。transport 的初始化/反初始化由调用方负责时�
 | Adapter | 把项目接口适配成芯片库/外部库所需接口 | `imu` 与 `icm42688` |
 | 单实例状态 | 一份硬件、一份静态状态 | `encoder`、`fct-protocol`、`inmp441` |
 | Handle/实例 | 多实例、多会话状态 | `canif_t`、`isotp_handle_t` |
-| Poll 状态机 | 非阻塞推进协议和超时 | `canif_poll()`、`isotp_poll()`、`uds_poll()` |
+| Process 状态机 | 非阻塞推进协议和超时 | `canif_process()`、`isotp_process()`、`uds_process()` |
 | 回调 | 异步接收、事件通知 | CAN Rx、ISO-TP 接收、AT URC、key 事件 |
 | Service table | 按命令/服务号分发处理函数 | UDS 的 SID 到服务处理函数映射 |
 | Ring buffer/标志位 | ISR 到任务的数据交接 | 应用层接收队列、UDS 的请求标志 |
@@ -375,7 +378,7 @@ SPI 由应用装配。transport 的初始化/反初始化由调用方负责时�
 - 一份硬件、一个逻辑实例、无需运行时替换：单实例 + 编译期 port。
 - 需要多个控制器、多个协议会话或调用方管理内存：handle。
 - 上层只需要传输能力：transport/config 注入。
-- 协议需要分段、超时、流控：poll 状态机 + handle。
+- 协议需要分段、超时、流控：process 状态机 + handle。
 - 接收事件需要交给上层任务：回调只置标志/搬数据，任务里做解析。
 - 大量命令按编号分发：service table，避免长 `if/else` 链。
 
@@ -397,7 +400,7 @@ port 接收原始数据
 
 - 接收回调或 ISR 中不解析复杂协议、不写 Flash、不阻塞等待。
 - 超时判断使用注入的毫秒时钟或 port 的 tick，不在 Core 调用平台 `esp_timer`/HAL tick。
-- 一次 poll 只推进有限工作（例如受限的接收帧数和发送队列处理量），避免长期占用任务。
+- 一次 process 只推进有限工作（例如受限的接收帧数和发送队列处理量），避免长期占用任务。
 - 错误状态（bus-off、发送失败、队列满、存储失败）要能从公共 API 或状态结构中观察，不能
   只静默丢弃。
 

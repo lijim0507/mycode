@@ -55,7 +55,9 @@ typedef struct
  *         EF_ERR_NO_RESOURCE 运行环境无法分配任务资源；
  *         EF_ERR_NOT_SUPPORT 当前运行环境不支持任务创建
  * @note   调用上下文：任务 / 主循环；不得在 ISR 调用。
- * @note   任务创建由应用层负责；模块不应默认创建任务。任务创建后由运行环境调度。
+ * @note   仅用于 RTOS 运行环境的 Runtime Integration（应用组装层）；裸机不支持任务调度。
+ * @note   模块不得调用本接口，也不得提供内置任务循环；跨运行环境复用的逻辑应使用
+ *         process/scan/update 入口，由各运行环境分别组织主循环或任务。
  */
 ef_err_t os_task_create(const os_task_config_t *config);
 
