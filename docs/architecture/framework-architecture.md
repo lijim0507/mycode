@@ -130,7 +130,7 @@ Runtime 示例：
 Core 包括：
 
 - 基础数据类型。
-- 统一错误码。
+- 统一错误码（当前头文件为 `framework/include/ef_error.h`）。
 - 版本定义。
 - 断言机制。
 - 通用配置定义。
@@ -450,7 +450,8 @@ platform/
 
 ### 6.2 OS Abstraction
 
-通过统一 OS API 隔离运行环境差异。
+通过统一 OS API 隔离运行环境差异。接口头文件位于 `framework/include/os/`，运行环境实现由
+`platform/os/<runtime>/` 提供。
 
 主要接口：
 

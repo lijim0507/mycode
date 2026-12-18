@@ -44,18 +44,38 @@ demo/stm32f1_demo/
 └── build.ps1                     Keil 构建/烧录脚本
 ```
 
-当前 Keil 工程里已经有一个模块组：
+当前 Keil 工程里的模块组只有：
 
 ```text
 Modules/utils/utility
   └── ../../../modules/utils/utility/core/utilities.c
 ```
 
+工程同时接入了裸机 OS 适配：
+
+```text
+Platform/OS/baremetal
+  ├── ../../../platform/os/baremetal/os_mutex.c
+  ├── ../../../platform/os/baremetal/os_sem.c
+  ├── ../../../platform/os/baremetal/os_time.c
+  ├── ../../../platform/os/baremetal/os_critical.c
+  └── ../../../platform/os/baremetal/os_common.c
+
+Platform/STM32F1/OS
+  └── ../../../platform/stm32/stm32f1/os/os_baremetal_port.c
+```
+
+其中 `platform/os/baremetal` 是通用裸机实现，`platform/stm32/stm32f1/os/os_baremetal_port.c`
+提供 HAL 毫秒时基和 PRIMASK 临界区后端。当前 demo 的模块仍只有 `utility`，OS 适配源文件已
+加入 Keil 工程，供后续模块使用 `os_*` 接口。
+
 Include Paths 当前包含：
 
 ```text
 ../Core/Inc
 ../app/include
+../../../framework/include
+../../../platform/os/baremetal
 ../../../modules/utils/utility/include
 ../Drivers/STM32F1xx_HAL_Driver/Inc
 ../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy
@@ -100,8 +120,10 @@ modules/drivers/devices/w25q80/
 ├── core/
 │   └── w25q80.c
 └── port/
-    ├── w25q80_port.h
-    └── stm32_w25q80_port.c
+    └── w25q80_port.h
+
+platform/stm32/stm32f1/w25q80/
+└── stm32_w25q80_port.c
 ```
 
 STM32 port 默认配置：
@@ -131,16 +153,16 @@ demo/stm32f1_demo/MDK-ARM/stm32f1_demo.uvprojx
 
 ```text
 modules/drivers/devices/w25q80/core/w25q80.c
-modules/drivers/devices/w25q80/port/stm32_w25q80_port.c
+platform/stm32/stm32f1/w25q80/stm32_w25q80_port.c
 ```
 
-不要添加 **esp32_w25q80_port.c**，那是 ESP32 的 port。
+不要添加 **platform/esp32/esp32s3/w25q80/esp32_w25q80_port.c**，那是 ESP32 的实现。
 
 Keil 工程位于 **MDK-ARM**，所以文件路径最终类似：
 
 ```text
 ../../../modules/drivers/devices/w25q80/core/w25q80.c
-../../../modules/drivers/devices/w25q80/port/stm32_w25q80_port.c
+../../../platform/stm32/stm32f1/w25q80/stm32_w25q80_port.c
 ```
 
 ### 4.2 加 Include Paths
@@ -261,7 +283,7 @@ PA4 是 CS，由 **w25q80** port 自己配成 GPIO 输出，不要在这里配�
 
 ### 4.5 给 port 补 hspi1 声明，并打开 DWT
 
-**modules/drivers/devices/w25q80/port/stm32_w25q80_port.c** 直接用了 **&hspi1**，但它没有包含 **main.h**。在这个文件顶部 include 之后加一行：
+**platform/stm32/stm32f1/w25q80/stm32_w25q80_port.c** 直接用了 **&hspi1**，但它没有包含 **main.h**。在这个文件顶部 include 之后加一行：
 
 ```c
 extern SPI_HandleTypeDef hspi1;
@@ -366,10 +388,10 @@ Flash -> Download
 检查：
 
 ```text
-modules/<分类>/<模块>/port/stm32_*.c
+platform/stm32/stm32f1/<模块>/*.c
 ```
 
-如果只有 **esp32_*.c**，或者 port 里包含 **stm32f4xx_hal.h**、**stm32h7xx_hal.h**，不能直接用于 F1。
+如果平台目录里只有 ESP32 实现，或者实现里包含 **stm32f4xx_hal.h**、**stm32h7xx_hal.h**，不能直接用于 F1。
 
 ### 5.2 把源文件加进 Keil
 
@@ -377,7 +399,7 @@ modules/<分类>/<模块>/port/stm32_*.c
 
 ```text
 modules/<分类>/<模块>/core/*.c
-modules/<分类>/<模块>/port/stm32_*.c
+platform/stm32/stm32f1/<模块>/*.c
 ```
 
 不要添加其他平台的 port。
@@ -450,7 +472,7 @@ Keil 没有 ESP32 的 **DEMO_MODULE_DEPENDS** 自动展开。
 如果模块 A 依赖模块 B：
 
 1. 把 A 和 B 的 **core/*.c** 都加入 Keil。
-2. 把 A 和 B 的 **port/stm32_*.c** 都加入 Keil。
+2. 把 A 和 B 的 **platform/stm32/stm32f1/<模块>/*.c** 都加入 Keil。
 3. 把 A 和 B 的 **include/**、**port/** 都加入 Include Paths。
 4. 如果 B 还需要额外 HAL 外设，按 5.4 和 5.5 配置。
 
@@ -515,30 +537,30 @@ CubeMX 会生成 **hspi1**、**MX_SPI1_Init**、**HAL_SPI_MspInit**、**HAL_SPI_
 ## 7. 当前 STM32 port 适配情况
 
 - **F1 HAL，可直接参考**：
-  - **log-lib/port/stm32_logger_port.c**
-  - **w25q80/port/stm32_w25q80_port.c**
+  - **platform/stm32/stm32f1/log-lib/stm32_logger_port.c**
+  - **platform/stm32/stm32f1/w25q80/stm32_w25q80_port.c**
 - **F4 HAL，不能直接用于 F1**：
-  - **swi2c/port/stm32_i2c_port.c**
-  - **encoder/port/stm32_encoder_port.c**
-  - **ina226/port/stm32_ina226_port.c**
-  - **bq40z80/port/stm32_bq40z80_port.c**
-  - **key/port/stm32_key_port.c**（F4 示例，头文件是注释状态）
+  - **platform/stm32/stm32f4/swi2c/stm32_i2c_port.c**
+  - **platform/stm32/stm32f4/encoder/stm32_encoder_port.c**
+  - **platform/stm32/stm32f4/ina226/stm32_ina226_port.c**
+  - **platform/stm32/stm32f4/bq40z80/stm32_bq40z80_port.c**
+  - **platform/stm32/stm32f4/key/stm32_key_port.c**（F4 示例，头文件是注释状态）
 - **H7 HAL，不能直接用于 F1**：
-  - **ws2812/port/stm32_gpio.c**
-  - **ws2812/port/stm32_timer+dma.c**
+  - **platform/stm32/stm32h7/ws2812/stm32_gpio.c**
+  - **platform/stm32/stm32h7/ws2812/stm32_timer+dma.c**
 - **USB Host/FatFS**：
-  - **udisk/port/stm32_udisk_port.c** 需要 STM32 USB Host 和 FatFS，不是当前模板的一部分。
+  - **platform/stm32/common/udisk/stm32_udisk_port.c** 需要 STM32 USB Host 和 FatFS，不是当前模板的一部分。
 - **共享接口与移植模板**：
   - 共享 i2c/spi/uart/can 接口头在 **framework/include/**，可空实现模板在 **examples/port_examples/**；二者都不是可编译驱动。
 
 已知需要的小修正：
 
-- **w25q80/port/stm32_w25q80_port.c**：
+- **platform/stm32/stm32f1/w25q80/stm32_w25q80_port.c**：
   - 需要补 **extern SPI_HandleTypeDef hspi1;**
   - 使用 DWT 前需要打开 DWT cycle counter。
 - **log-lib/core/logger.c**：
   - 使用了 **bool**，但没有包含 **stdbool.h**，编译前需要补 **#include <stdbool.h>**。
-- **log-lib/port/stm32_logger_port.c**：
+- **platform/stm32/stm32f1/log-lib/stm32_logger_port.c**：
   - 使用了 **huart1**，如果 port 文件没有包含 **main.h**，需要补 **extern UART_HandleTypeDef huart1;**
 
 ---
@@ -590,8 +612,8 @@ CubeMX 会生成 **hspi1**、**MX_SPI1_Init**、**HAL_SPI_MspInit**、**HAL_SPI_
 
 - [ ] **modules/<分类>/<模块>/include/<模块>.h** 存在，是公共 API。
 - [ ] **modules/<分类>/<模块>/core/*.c** 存在。
-- [ ] **modules/<分类>/<模块>/port/stm32_*.c** 存在，且是 F1 HAL。
-- [ ] Keil 的 **Modules/<分类>/<模块>** 组包含 core 和 STM32 port 的 .c。
+- [ ] **platform/stm32/stm32f1/<模块>/*.c** 存在，且是 F1 HAL。
+- [ ] Keil 的 **Modules/<分类>/<模块>** 组包含模块 core 和平台 port 的 .c。
 - [ ] Include Paths 包含 **modules/<分类>/<模块>/include** 和 **modules/<分类>/<模块>/port**。
 - [ ] 对应 HAL 源文件已加入 Keil 的 HAL 组。
 - [ ] **stm32f1xx_hal_conf.h** 已打开对应 **HAL_XXX_MODULE_ENABLED**。
@@ -630,4 +652,4 @@ demo/stm32f1_demo/MDK-ARM/build.log
 
 ## 11. 一句话总结
 
-STM32F1 demo 不使用 ESP32 的 **DEMO_MODULES** 和 manifest。添加模块时，把 **core/*.c** 和 **port/stm32_*.c** 加进 Keil 的 **Modules** 组，把 **include/** 和 **port/** 加进 Include Paths，把需要的 HAL 源文件加进 HAL 组并打开对应 **HAL_XXX_MODULE_ENABLED**，再提供 port 需要的 handle 和 MSP。最后在 **app_main.c** 中包含公共头并调用 API。
+STM32F1 demo 不使用 ESP32 的 **DEMO_MODULES** 和 manifest。添加模块时，把 **core/*.c** 和 **platform/stm32/stm32f1/<模块>/*.c** 加进 Keil 的 **Modules** 组，把 **include/** 和 **port/** 加进 Include Paths，把需要的 HAL 源文件加进 HAL 组并打开对应 **HAL_XXX_MODULE_ENABLED**，再提供 port 需要的 handle 和 MSP。最后在 **app_main.c** 中包含公共头并调用 API。

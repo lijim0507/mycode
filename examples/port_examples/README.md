@@ -45,8 +45,8 @@
 | 约定 | 内容 |
 | --- | --- |
 | init 签名 | 单实例接口为 `int (*init)(void)`，不携带硬件配置参数 |
-| 硬件参数 | 放在具体 port 实现 `.c` 顶部，用 `#ifndef` 宏定义，编译选项可覆盖 |
-| 同步原语 | 接口只暴露同步调用；ISR、RingBuffer、互斥、RTOS 阻塞属于 port 内部实现 |
+| 硬件参数 | 放在 `platform/` 下具体平台 port 实现 `.c` 顶部，用 `#ifndef` 宏定义，编译选项可覆盖 |
+| 同步原语 | 接口只暴露同步调用；ISR、RingBuffer、互斥、RTOS 阻塞属于平台 port 实现内部 |
 | 超时 | `receive` 等操作带 `timeout_ms`，`0` 表示非阻塞（以各头文件注释为准） |
 | 返回值 | `0` 成功，负值失败；具体错误码在各头文件中说明 |
 | getter | `<bus>_port_get_driver()`，返回指向静态 `const` 表的指针 |
@@ -62,10 +62,10 @@ I2C 抽象混为同一种接口。
 
 ## 典型用法
 
-1. 模块 port 实现共享接口，并提供自己的 getter：
+1. 平台 port 实现共享接口，并提供自己的 getter：
 
 ```c
-/* modules/drivers/devices/eeprom/port/esp32_eeprom_port.c */
+/* platform/esp32/esp32s3/eeprom/esp32_eeprom_port.c */
 const spi_port_driver_t *eeprom_port_get_spi(void);
 ```
 

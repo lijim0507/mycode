@@ -96,8 +96,8 @@ extern "C" {
 - 没有内容的 section 可以保留空标题，也可以按所在文件现有习惯省略；同一文件内保持一致。
 - 全局变量分区可以根据模块语义命名为“运行时状态”等，但导出的函数和 static 函数仍应分区。
 - 导出的函数放在 static 函数之前；local prototype 放在使用之前。
-- `Includes` 中的顺序通常为：标准 C 头文件 -> FreeRTOS/平台 SDK 头文件（仅 port 和
-  demo）-> 项目头文件。
+- `Includes` 中的顺序通常为：标准 C 头文件 -> FreeRTOS/平台 SDK 头文件（仅 `platform/` 下的
+  port 实现和 demo）-> 项目头文件。
 - public header 尽量只包含声明所需的头文件，不把内部实现头暴露给调用方。历史模块通过
   public header 间接包含 port 头的情况保留原样，新设计尽量使用前向声明或把 port 类型放到
   `port/` 头中。

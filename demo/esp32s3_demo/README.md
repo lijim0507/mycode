@@ -15,8 +15,12 @@ demo/esp32s3_demo/CMakeLists.txt
      通常不用改
 
 demo/esp32s3_demo/main/CMakeLists.txt
-  └─ 本 demo 的模块选择 + IDF 组件注册
+  └─ 本 demo 的平台、运行环境和模块选择 + IDF 组件注册
      加模块时改这里
+
+demo/esp32s3_demo/common/demo_os.cmake
+  └─ 运行环境展开器：读 DEMO_OS，生成 OS 实现源文件列表
+     不要为单个模块改它
 
 demo/esp32s3_demo/common/demo_modules.cmake
   └─ 通用展开器：读 DEMO_MODULES、加载 manifests、生成 DEMO_SRCS / DEMO_INC_DIRS
@@ -31,27 +35,32 @@ demo/esp32s3_demo/common/manifests/<模块>.cmake
 
 模块名不需要写进 **demo_modules.cmake**。作为顶层模块，模块名写在 **DEMO_MODULES**；作为依赖，模块名写在另一个模块清单的 **DEMO_MODULE_DEPENDS** 里。
 
+**DEMO_OS** 写在 **main/CMakeLists.txt**，由 **common/demo_os.cmake** 展开成 **DEMO_OS_SRCS**。ESP32 demo 固定为 **freertos**，实现位于 **platform/os/freertos/**；OS 实现源文件由该脚本单独加上 **framework/include** 路径。模块代码使用 **os_*** 接口时，仍需在自己的清单中把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
+
 ---
 
 ## 2. 已有清单的模块
 
-以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 **port/esp32_rmt.c**。模块位于 **modules/<分类>/<模块>/**；ws2812 当前位于 **modules/components/ws2812/**。**DEMO_MODULES** 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
+以 **ws2812** 为例。它已经有 **demo/esp32s3_demo/common/manifests/ws2812.cmake**、核心源码和 ESP32 平台实现 **platform/esp32/esp32s3/ws2812/esp32_rmt.c**。模块位于 **modules/<分类>/<模块>/**；ws2812 当前位于 **modules/components/ws2812/**。**DEMO_MODULES** 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
 
 只改 **demo/esp32s3_demo/main/CMakeLists.txt**：
 
 ```cmake
 set(DEMO_PLATFORM "esp32")
+set(DEMO_OS "freertos")
 
 set(DEMO_MODULES
     ws2812
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_os.cmake")
 
 idf_component_register(
     SRCS
         "main.c"
         ${DEMO_SRCS}
+        ${DEMO_OS_SRCS}
     INCLUDE_DIRS
         "."
     PRIV_REQUIRES
@@ -97,8 +106,13 @@ modules/drivers/devices/w25q80/
 ├── core/
 │   └── w25q80.c
 └── port/
-    ├── w25q80_port.h
-    └── esp32_w25q80_port.c
+    └── w25q80_port.h
+
+platform/esp32/esp32s3/w25q80/
+└── esp32_w25q80_port.c
+
+platform/stm32/stm32f1/w25q80/
+└── stm32_w25q80_port.c
 ```
 
 ESP32 port 默认配置：
@@ -125,11 +139,11 @@ set(DEMO_MODULE_FILES
 
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/port/esp32_w25q80_port.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/w25q80/esp32_w25q80_port.c"
     )
 elseif(DEMO_PLATFORM STREQUAL "stm32f1")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/drivers/devices/w25q80/port/stm32_w25q80_port.c"
+        "${DEMO_PLATFORM_ROOT}/stm32/stm32f1/w25q80/stm32_w25q80_port.c"
     )
 else()
     message(FATAL_ERROR "w25q80: 未适配平台 ${DEMO_PLATFORM}")
@@ -145,27 +159,30 @@ set(DEMO_MODULE_DEPENDS "")
 
 三个变量只做三件事：
 
-- **DEMO_MODULE_FILES**：这个模块要编译哪些 .c。**core/w25q80.c** 是核心逻辑，**port/esp32_w25q80_port.c** 是 ESP32 平台实现。
+- **DEMO_MODULE_FILES**：这个模块要编译哪些 .c。**core/w25q80.c** 是核心逻辑，**platform/esp32/esp32s3/w25q80/esp32_w25q80_port.c** 是 ESP32 平台实现。
 - **DEMO_MODULE_INCLUDES**：这个模块需要哪些头文件目录。**include/** 放公共头 **w25q80.h**，**port/** 放 **w25q80_port.h**，因为 **w25q80.c** 会包含它。
 - **DEMO_MODULE_DEPENDS**：这个模块依赖仓库内哪些其他模块。**w25q80** 不依赖其他仓库模块，所以为空。
 
-路径统一用 **${DEMO_MODULE_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。依赖 **framework/include/** 共享接口头的模块，把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
+模块文件用 **${DEMO_MODULE_ROOT}** 拼绝对路径，平台实现用 **${DEMO_PLATFORM_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。依赖 **framework/include/** 共享接口头或 OS 接口的模块，把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
 
 ### 3.2 修改 main/CMakeLists.txt
 
 ```cmake
 set(DEMO_PLATFORM "esp32")
+set(DEMO_OS "freertos")
 
 set(DEMO_MODULES
     w25q80
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_os.cmake")
 
 idf_component_register(
     SRCS
         "main.c"
         ${DEMO_SRCS}
+        ${DEMO_OS_SRCS}
     INCLUDE_DIRS
         "."
     PRIV_REQUIRES
@@ -177,16 +194,17 @@ target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
 
 顺序不能反：
 
-1. 先 **set(DEMO_PLATFORM ...)**；
+1. 先 **set(DEMO_PLATFORM ...)** 和 **set(DEMO_OS ...)**；
 2. 再 **set(DEMO_MODULES ...)**；
-3. 再 **include(...demo_modules.cmake)**；
+3. 再 **include(...demo_modules.cmake)** 和 **include(...demo_os.cmake)**；
 4. 再 **idf_component_register(...)**；
 5. 最后 **target_include_directories(...)**。
 
 原因：
 
 - **demo_modules.cmake** 需要读 **DEMO_PLATFORM** 和 **DEMO_MODULES**，所以必须在它们之后 include。
-- **idf_component_register** 需要读 **DEMO_SRCS**，所以必须在 include 之后。
+- **demo_os.cmake** 需要读 **DEMO_OS**，所以必须在它之后 include。
+- **idf_component_register** 需要读 **DEMO_SRCS** 和 **DEMO_OS_SRCS**，所以必须在两个 include 之后。
 - **target_include_directories** 需要 **${COMPONENT_LIB}**，而它由 **idf_component_register** 创建，所以必须放在后面。
 
 ### 3.3 加 ESP-IDF 组件依赖
@@ -482,7 +500,7 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 - **foo.h: No such file or directory**：**DEMO_MODULE_INCLUDES** 少了 **include/**。
 - **foo_port.h: No such file or directory**：**DEMO_MODULE_INCLUDES** 少了 **port/**。
 - **undefined reference to 'foo_init'**：**DEMO_MODULE_FILES** 少了 **core/foo.c**。
-- **undefined reference to 'foo_port_get_driver'**：**DEMO_MODULE_FILES** 少了 **port/esp32_foo_port.c**，或平台分支没进。
+- **undefined reference to 'foo_port_get_driver'**：**DEMO_MODULE_FILES** 少了 **platform/esp32/esp32s3/<foo>/** 下对应的 port 实现，或平台分支没进。
 - **driver/spi_master.h: No such file or directory**：**PRIV_REQUIRES** 少了 **driver**。
 - **target_include_directories 报 ${COMPONENT_LIB} 为空**：它放在了 **idf_component_register** 之前。
 - 改了 **DEMO_MODULES** 但构建没变化：CMake 没重新 configure，执行 **idf.py -C demo/esp32s3_demo reconfigure**。
@@ -494,10 +512,10 @@ ESP-IDF 默认使用 **-ffunction-sections** 和 **--gc-sections**。如果 **ma
 
 - [ ] **modules/<分类>/<模块>/include/<模块>.h** 存在，是公共 API。
 - [ ] **modules/<分类>/<模块>/core/*.c** 存在。
-- [ ] **modules/<分类>/<模块>/port/esp32_*.c** 存在，并且硬件宏与实际接线一致。
+- [ ] **platform/esp32/esp32s3/<模块>/** 下存在对应 port `.c`，并且硬件宏与实际接线一致。
 - [ ] **demo/esp32s3_demo/common/manifests/<模块>.cmake** 存在。
-- [ ] **DEMO_MODULE_FILES** 列出了 core 和 ESP32 port 的 .c。
-- [ ] **DEMO_MODULE_INCLUDES** 列出了 **include/** 和 **port/**。
+- [ ] **DEMO_MODULE_FILES** 列出了模块 core 和平台 port 的 .c。
+- [ ] **DEMO_MODULE_INCLUDES** 列出了 **include/** 和 **port/**；使用 **os_*** 接口时还列了 **${DEMO_FRAMEWORK_ROOT}/include**。
 - [ ] 仓库内依赖写进了 **DEMO_MODULE_DEPENDS**。
 - [ ] **DEMO_MODULES** 写入了模块名。
 - [ ] ESP-IDF 组件依赖写进了 **PRIV_REQUIRES**。
@@ -516,11 +534,11 @@ set(DEMO_MODULE_FILES
 
 if(DEMO_PLATFORM STREQUAL "esp32")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<分类>/<module>/port/esp32_<module>_port.c"
+        "${DEMO_PLATFORM_ROOT}/esp32/esp32s3/<module>/esp32_<module>_port.c"
     )
 elseif(DEMO_PLATFORM STREQUAL "stm32f1")
     list(APPEND DEMO_MODULE_FILES
-        "${DEMO_MODULE_ROOT}/<分类>/<module>/port/stm32_<module>_port.c"
+        "${DEMO_PLATFORM_ROOT}/stm32/stm32f1/<module>/stm32_<module>_port.c"
     )
 else()
     message(FATAL_ERROR "<module>: 未适配平台 ${DEMO_PLATFORM}")
@@ -542,4 +560,4 @@ set(DEMO_MODULE_DEPENDS "")
 
 ## 11. 一句话总结
 
-**demo_modules.cmake** 是通用展开器，不要往里面加模块名；模块名写在 **main/CMakeLists.txt** 的 **DEMO_MODULES**，模块文件、头文件、仓库内依赖写在 **demo/esp32s3_demo/common/manifests/<模块>.cmake**。真正把源码交给 ESP-IDF 的是 **idf_component_register(SRCS ... ${DEMO_SRCS})**，真正让头文件可见的是 **target_include_directories(... ${DEMO_INC_DIRS})**。
+**demo_modules.cmake** 是通用展开器，不要往里面加模块名；模块名写在 **main/CMakeLists.txt** 的 **DEMO_MODULES**，模块文件、头文件、仓库内依赖写在 **demo/esp32s3_demo/common/manifests/<模块>.cmake**。运行环境由 **DEMO_OS** 选择并交给 **common/demo_os.cmake** 展开。真正把源码交给 ESP-IDF 的是 **idf_component_register(SRCS ... ${DEMO_SRCS} ${DEMO_OS_SRCS})**，真正让头文件可见的是 **target_include_directories(... ${DEMO_INC_DIRS})**。

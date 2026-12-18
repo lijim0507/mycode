@@ -591,7 +591,7 @@ void ModemTask(void *argument)
     for (;;)
     {
         modem_process();
-        os_delay_ms(10);
+        os_time_delay_ms(10);
     }
 }
 ```
@@ -629,6 +629,10 @@ ISR 可调用接口必须满足：
 - 不调用普通任务上下文专用 API。
 - 不进行不安全的动态内存分配。
 
+在 ISR 中通过 `os_sem_give_from_isr()` 释放信号量时，接口只通过输出参数报告是否唤醒了
+更高优先级任务；模块应在 ISR 退出前调用 `os_yield_from_isr()`，或者由平台 ISR 回调把该
+标志返回给调度器。
+
 如果模块不支持 ISR 调用，应在 README 和 API 注释中明确说明。
 
 ### 9.4 并发访问
@@ -642,6 +646,9 @@ ISR 可调用接口必须满足：
 - 原子操作。
 - 单生产者单消费者队列。
 - 事件投递。
+
+模块通过 `framework/include/os/` 中的 OS 接口使用互斥锁、信号量和临界区，不得直接包含
+FreeRTOS 头文件或按运行环境分支；具体实现由 `platform/os/<runtime>/` 提供。
 
 裸机实现必须明确其并发保护策略，不能默认认为所有函数天然线程安全。
 
@@ -671,6 +678,8 @@ typedef enum
 
 } ef_err_t;
 ```
+
+当前实现头文件位于 `framework/include/ef_error.h`。
 
 实际项目可以根据框架需要扩展，但不得随意改变已有错误码的语义。
 

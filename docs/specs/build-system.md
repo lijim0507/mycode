@@ -1212,7 +1212,8 @@ set(EF_OS "freertos" CACHE STRING "Runtime")
 
 ### 6.1 模块 CMakeLists.txt
 
-模块文件显式列出 core 和 port 源文件，选择当前平台需要编译的 port，声明公共 API 依赖：
+模块构建定义显式列出 core 源文件，选择当前平台需要编译的 `platform/` 下 port 实现，并声明公共
+API 依赖。模块的 `port/` 只保留接口头：
 
 ```cmake
 set(EF_CAN_SOURCES
@@ -1220,9 +1221,11 @@ set(EF_CAN_SOURCES
 )
 
 if(EF_PLATFORM STREQUAL "stm32f4")
-    list(APPEND EF_CAN_SOURCES port/stm32_can_port.c)
+    list(APPEND EF_CAN_SOURCES
+        ${FRAMEWORK_ROOT}/platform/stm32/stm32f4/canif/stm32_can_port.c)
 elseif(EF_PLATFORM STREQUAL "host")
-    list(APPEND EF_CAN_SOURCES port/host_can_port.c)
+    list(APPEND EF_CAN_SOURCES
+        ${FRAMEWORK_ROOT}/platform/host/canif/host_can_port.c)
 else()
     message(FATAL_ERROR "can: 未适配平台 ${EF_PLATFORM}")
 endif()
@@ -1252,7 +1255,7 @@ target_link_libraries(ef_can
 - `port/` 默认作为 `PRIVATE` include；只有公共 API 明确要求调用方提供某个 port 接口时，才把对应头暴露为公共契约。即使公开，也不能暴露厂商 SDK 头文件。
 - 纯算法模块不应链接 `ef_hal` 或 `ef_os`；硬件模块应只在确实需要时链接它们。
 - 模块需要使用下层模块公共 API 时，链接目标；不复制其源文件，不直接加入其 include 目录。
-- 模块的 port 源文件按 `EF_PLATFORM` 选择。缺少目标平台 port 时必须配置失败，不能静默退回软件实现或厂商实现。
+- 平台 port 源文件位于 `platform/`，按 `EF_PLATFORM` 选择；模块的 `port/` 只保留接口头。缺少目标平台 port 时必须配置失败，不能静默退回软件实现或厂商实现。
 - 模块核心不能因为选择了 FreeRTOS 就包含 FreeRTOS 头文件；OS 适配由 `ef_os` 接口和最终链接的 `ef_os_<runtime>` 承担。
 - 不把测试源文件、示例源文件加入生产模块目标。
 

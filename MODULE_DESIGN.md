@@ -26,7 +26,7 @@
 典型模块：
 
 ```text
-module_name/
+modules/<分类>/module_name/
 ├── include/
 │   ├── module.h             对外 API、类型、句柄、回调原型
 │   └── module_config.h      编译期配置宏（按需）
@@ -34,30 +34,37 @@ module_name/
 │   ├── module.c             公共 API 与状态管理
 │   └── module_internal.h    模块内部类型/原型（按需，不对应用暴露）
 └── port/
-    ├── module_port.h        port 接口、getter 声明
-    └── esp32_module_port.c  具体平台实现
+    └── module_port.h        port 接口、getter 声明
+
+platform/<vendor>/<series>/module_name/
+└── esp32_module_port.c      具体平台实现
 ```
 
 分层职责：
 
-| 层级 | 职责 |
+| 位置 | 职责 |
 | --- | --- |
 | `include/` | 调用方契约：公共类型、配置结构、API 声明、回调签名和生命周期说明 |
 | `core/` | 参数检查、状态机、协议解析、算法、数据流控制和并发/错误语义 |
-| `port/` | 把模块需要的硬件能力翻译成平台 SDK 调用，集中管理引脚、外设、锁和时序 |
+| `port/` | 声明模块需要外部提供的硬件能力接口与 getter，不包含平台 SDK 调用 |
+| `platform/` | 实现模块 port 接口，把硬件能力翻译成平台 SDK 调用，管理引脚、外设、锁和时序 |
 
 规则：
 
 - Core 不得包含 ESP-IDF、STM32 HAL、FreeRTOS 平台句柄等硬件相关头文件，也不得直接操作
-  外设。Core 可以包含自身公共头、内部头、port 接口头，以及 C 标准库头。
+  外设。Core 可以包含自身公共头、内部头、port 接口头、`framework/include/os/` 的 OS 接口，
+  以及 C 标准库头。
+- 模块 core 和 port 接口需要互斥、信号量、时间或临界区时，使用 `framework/include/os/` 的
+  OS 接口，不得在模块代码里直接包含 FreeRTOS 或写 `#ifdef` 选择运行环境；运行环境差异由
+  `platform/os/<runtime>/` 提供。
 - 应用依赖模块公共 API，不包含 `core/` 的内部头。是否包含 `port/` 头取决于注入方式：
   编译期 getter 模式由 Core 在初始化时获取 driver，应用不需要 port；运行时 config 注入
   模式由应用/组装层取得接口并传入 config（例如 `canif_demo` 显式传入 CanIf port，EEPROM
   传入 SPI/I2C transport）。后一种情况是受控的组装依赖，不应演变成在应用里直接操作外设。
-- `port/` 的 `.h` 只暴露硬件抽象接口和 getter；引脚、外设实例、时钟等默认值放在平台 `.c`
-  文件内部。
-- 平台 port 文件通常一个平台一个文件，文件内 static 函数带平台前缀，例如
-  `esp32_imu_init()`、`stm32_w25q80_read()`。
+- `port/` 的 `.h` 只暴露硬件抽象接口和 getter；引脚、外设实例、时钟等默认值放在
+  `platform/` 下的平台实现 `.c` 文件内部。
+- 平台实现文件位于 `platform/<vendor>/<series>/<模块>/`，通常一个平台一个文件，文件内
+  static 函数带平台前缀，例如 `esp32_imu_init()`、`stm32_w25q80_read()`。
 
 当前结构并非严格统一，以下情况属于规划内的组织方式，不应强行改成标准模板：
 
@@ -65,6 +72,8 @@ module_name/
   ISO-TP，不再通过 `can_diag/` 容器组织。
 - `framework/include/` 提供共享 SPI/I2C/UART/CAN 接口头，`examples/port_examples/` 只保留
   `.c` 移植模板；两者都不是模块，也不是所有模块唯一的 port 类型来源。
+- `platform/` 存放已有平台 port 实现；模块 `port/` 只保留接口头和 getter 声明。当前 STM32F1
+  demo 仍只接入 `utility`，不要假设 `platform/stm32/stm32f1/` 的每个模块都已经接入工程。
 - `drivers/bus/`、`drivers/devices/` 是驱动模块内部的能力分类，不是两套模块体系。
 - `utility`、`sys_manager` 等纯逻辑模块没有 `port/`。
 - `mqtt`、`uart` 是未完成模块，不应把它们当作可用的分层范例。
@@ -117,7 +126,7 @@ GPIO 号、SPI host、I2C 总线号、HAL handle 等硬件配置。
 
 ### 3.2 硬件配置和 init 签名
 
-硬件参数放在 port `.c` 顶部，通过 `#ifndef ... #define ...` 给出默认值，允许编译选项覆盖：
+硬件参数放在 `platform/` 下具体平台 port `.c` 顶部，通过 `#ifndef ... #define ...` 给出默认值，允许编译选项覆盖：
 
 ```c
 #ifndef ISOTP_ESP32_TWAI_TX_GPIO
@@ -396,20 +405,22 @@ port 接收原始数据
 新增硬件模块时优先按以下结构开始：
 
 ```text
-module_name/
+modules/<分类>/module_name/
 ├── include/module_name.h
 ├── include/module_name_config.h     如需要编译期配置
 ├── core/module_name.c
-├── port/module_name_port.h
-└── port/esp32_module_name_port.c
+└── port/module_name_port.h
+
+platform/<vendor>/<series>/module_name/
+└── esp32_module_name_port.c
 ```
 
 实施步骤：
 
 1. 先确认模块是否真的需要硬件 port；纯算法放在 Core，无 port。
 2. 在公共头定义配置、handle、回调、状态和错误返回，写清生命周期/并发语义。
-3. 把引脚、外设实例、时钟、HAL handle 放 port `.c` 的 `#ifndef` 宏里；port 的 init 不接
-   硬件配置。
+3. 把引脚、外设实例、时钟、HAL handle 放 `platform/` 下具体平台 port `.c` 的 `#ifndef`
+   宏里；port 的 init 不接硬件配置。
 4. Core 只通过 port getter、port 头声明的命名服务或 config 注入的接口访问硬件。
 5. 需要接入 ESP32 demo 时，再加 `common/manifests/<模块名>.cmake` 和 `DEMO_MODULES` 条目；
    不要为模块单独创建 CMakeLists，也不要把模块随意加入其他 demo。
@@ -437,5 +448,5 @@ module_name/
 3. 需要破坏性变更时，由用户明确要求，并同步更新调用方、demo、清单和文档。
 4. 发现文档与代码不一致时，先以当前代码和公共头确认现状，再更新对应文档；不要用假设补齐
    缺失信息。
-5. 共享类型的最终解释权在对应的公共头：公共头定义接口，模块 port 文件定义平台行为，应用
-   负责组装和生命周期。
+5. 共享类型的最终解释权在对应的公共头：公共头定义接口，`platform/` 下的 port 实现定义
+   平台行为，应用负责组装和生命周期。
