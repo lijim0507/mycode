@@ -23,7 +23,7 @@ extern "C" {
 /**
  * @brief  启动 FCT 演示：初始化模块，并创建按键扫描任务和快照任务
  *
- * 快照任务按 FCT_SNAP_PERIOD_MS 节拍调用 fct_poll()，由任务周期决定发送节奏
+ * 快照任务按 FCT_SNAP_PERIOD_MS 节拍调用 fct_process()，由任务周期决定发送节奏
  * （IDLE 也发送），每个节拍同时推进一轮模拟测试的一个动作。每按一次 BOOT 键
  * 执行一轮，按预设场景循环覆盖：工装上报 SN / sn=-、OK / NG / 中止、有 / 无
  * LOG、单字母级别、带逗号文本、长文本、扩展字段 step，以及终值保留、rid

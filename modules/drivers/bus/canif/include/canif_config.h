@@ -5,7 +5,7 @@
 /*                              Macros                                      */
 /****************************************************************************/
 
-/* canif_poll() 每次最多排空的 RX 帧数，避免饿死 TX/bus-off */
+/* canif_process() 每次最多排空的 RX 帧数，避免饿死 TX/bus-off */
 #ifndef CANIF_RX_BURST
 #define CANIF_RX_BURST            8
 #endif
@@ -14,7 +14,7 @@
 #error "CANIF_RX_BURST must be at least 1"
 #endif
 
-/* canif_poll() 调用 port send 的超时；0 = 非阻塞，忙时下一轮重试 */
+/* canif_process() 调用 port send 的超时；0 = 非阻塞，忙时下一轮重试 */
 #ifndef CANIF_TX_TIMEOUT_MS
 #define CANIF_TX_TIMEOUT_MS       0
 #endif

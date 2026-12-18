@@ -74,7 +74,7 @@ typedef enum
 /**
  * @brief Rx PDU 回调
  *
- * 回调在调用 canif_poll() 或 canif_rx_indication() 的上下文同步执行；
+ * 回调在调用 canif_process() 或 canif_rx_indication() 的上下文同步执行；
  * frame 仅在回调期间有效。
  */
 typedef void (*canif_rx_handler_t)(void *user_data, const canif_port_frame_t *frame);
@@ -165,7 +165,7 @@ typedef struct
  * @brief CanIf 实例
  *
  * 每个 CAN 控制器一个实例，模块状态放在实例内。
- * 一个实例只能有一个 poll owner。
+ * 一个实例只能有一个 process owner。
  * 实例必须先清零再传给 canif_init()。
  */
 typedef struct
@@ -208,7 +208,7 @@ typedef struct
 
 /*
  * 线程模型：
- * CanIf 不创建任务；使用者在主循环或自己的 RTOS 任务中周期调用 canif_poll()。
+ * CanIf 不创建任务；使用者在主循环或自己的 RTOS 任务中周期调用 canif_process()。
  * canif_rx_indication() 可在接收任务或 ISR 中调用，回调必须满足对应上下文要求；
  * 其余涉及状态的 API 使用互斥锁，应在任务或主循环上下文调用。
  */
@@ -219,7 +219,7 @@ typedef struct
  * @note 实例必须先清零；静态实例默认满足，栈上实例应使用 canif_t canif = {0};。
  *       重复调用会直接返回 CANIF_OK。
  *       config->port 为 NULL 时使用平台默认控制器。
- *       只初始化 port 和状态，不创建任务；初始化后必须由使用者周期调用 canif_poll()。
+ *       只初始化 port 和状态，不创建任务；初始化后必须由使用者周期调用 canif_process()。
  *
  * @param canif CanIf 实例指针
  * @param config 配置表指针，生命周期必须覆盖实例运行期
@@ -232,20 +232,20 @@ int canif_init(canif_t *canif, const canif_config_t *config);
  * @brief 非阻塞单步服务
  *
  * 排空 RX、处理 bus-off、排空 TX 队列。必须在 canif_init() 之后周期调用；
- * 一个实例只能有一个 poll owner。
+ * 一个实例只能有一个 process owner。
  *
  * @param canif CanIf 实例指针
  * @return >=0 本轮处理的 RX 帧数；CANIF_ERR_STATE 实例未初始化；
  *         CANIF_ERR_DRIVER port 接收错误
  */
-int canif_poll(canif_t *canif);
+int canif_process(canif_t *canif);
 
 /**
  * @brief 按 Tx PDU 编号发送一帧
  *
  * 入队成功即返回 CANIF_OK，实际发送结果通过 PDU 的 confirm 回调返回。
  * confirm 的“成功”含义由 port 决定；ESP32 port 表示已写入控制器发送队列。
- * confirm 回调在调用 canif_poll() 的上下文执行。
+ * confirm 回调在调用 canif_process() 的上下文执行。
  *
  * @param canif CanIf 实例指针
  * @param pdu_id 配置表中的 Tx PDU 编号
@@ -343,7 +343,7 @@ void canif_rx_indication(canif_t *canif, const canif_port_frame_t *frame);
 /**
  * @brief 通知 CanIf 控制器进入 bus-off
  *
- * 由 canif_poll() 或上层在任务/主循环上下文调用。
+ * 由 canif_process() 或上层在任务/主循环上下文调用。
  *
  * @param canif CanIf 实例指针
  */

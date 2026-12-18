@@ -804,7 +804,7 @@ int isotp_read(isotp_handle_t *handle, uint8_t *payload, const uint16_t payload_
  *
  * @param handle ISO-TP 句柄指针
  */
-void isotp_poll(isotp_handle_t *handle)
+void isotp_process(isotp_handle_t *handle)
 {
     int ret;
     uint32_t now;

@@ -249,10 +249,10 @@ int fct_deinit(void)
  * @brief  发送一轮工位快照
  *
  * @return 0: 成功, -1: 模块未初始化, -4: 有快照发送失败（该工位下次调用重试）
- * @note   每次调用为每个工位各发一帧，发送节奏完全由调用方的任务/循环周期决定，
+ * @note   每次调用为每个工位各发一帧，发送节奏完全由调用方的调用周期决定，
  *         模块内部不计时；状态变化只在下一帧快照中体现，不额外插帧。
  */
-int fct_poll(void)
+int fct_process(void)
 {
     uint32_t i;
     int      rc = 0;
@@ -838,7 +838,7 @@ static const char *fct_result_name(fct_result_t result)
  * @param  st 工位状态
  * @return 秒数，0~65535；res=NONE 时为 0
  * @note   模块不计时，按“已上报帧数 × FCT_SNAP_PERIOD_MS”换算成秒，
- *         调用方需按该间隔调用 fct_poll()。
+ *         调用方需按该间隔调用 fct_process()。
  */
 static uint16_t fct_rage_seconds(const fct_station_t *st)
 {

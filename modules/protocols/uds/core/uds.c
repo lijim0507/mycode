@@ -162,14 +162,14 @@ int uds_deinit(void)
  * 检查是否有请求标志，若有则解析 SID、查 Commands_Table、
  * 调用对应 handler，并发送响应。
  */
-void uds_poll(void)
+void uds_process(void)
 {
     uint8_t sid;
     uds_service_type_t    expected_type;
     uds_service_handler_t handler;
     uds_handler_result_t  result;
 
-    isotp_poll(&g_isotp_handle);
+    isotp_process(&g_isotp_handle);
 
     if (!g_request_flag)
     {

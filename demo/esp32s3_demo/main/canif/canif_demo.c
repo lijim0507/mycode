@@ -161,7 +161,7 @@ int canif_demo_start(void)
              CANIF_DEMO_TX_STATUS_ID, CANIF_DEMO_RX_BROADCAST_ID,
              CANIF_DEMO_RX_COMMAND_ID, CANIF_DEMO_TX_RESPONSE_ID);
     ESP_LOGI(TAG, "UDS: request=0x7E0 response=0x7E8, tester present test 20s");
-    ESP_LOGI(TAG, "timing: poll 5ms, status 1s, fake rx 5s; pdu mode by UDS 0x28");
+    ESP_LOGI(TAG, "timing: process 5ms, status 1s, fake rx 5s; pdu mode by UDS 0x28");
     ESP_LOGI(TAG, "TWAI default 500 kbps, GPIO21/22; mode set by CANIF_TWAI_MODE");
 
     return 0;
@@ -172,9 +172,9 @@ int canif_demo_start(void)
 /****************************************************************************/
 
 /**
- * @brief CanIf 演示任务（使用者自己的 poll 任务）
+ * @brief CanIf 演示任务（使用者自己的周期处理任务）
  *
- * 每 5 ms 调一次 canif_poll()，同时推进 UDS、状态帧和模拟 RX。
+ * 每 5 ms 调一次 canif_process()，同时推进 UDS、状态帧和模拟 RX。
  *
  * @param param 未使用
  */
@@ -193,7 +193,7 @@ static void canif_demo_task(void *param)
         os_time_delay_ms(CANIF_DEMO_TICK_MS);
         g_now_ms += CANIF_DEMO_TICK_MS;
 
-        uds_poll();
+        uds_process();
 
         if ((g_now_ms - g_last_tx_ms) >= CANIF_DEMO_TX_PERIOD_MS)
         {
@@ -213,12 +213,12 @@ static void canif_demo_task(void *param)
             canif_demo_inject_uds_request();
         }
 
-        ret = canif_poll(&g_canif);
+        ret = canif_process(&g_canif);
         if (ret < 0)
         {
             if (!g_poll_error)
             {
-                ESP_LOGW(TAG, "canif_poll failed: %d", ret);
+                ESP_LOGW(TAG, "canif_process failed: %d", ret);
                 g_poll_error = 1;
             }
         }

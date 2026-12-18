@@ -29,7 +29,7 @@ extern "C" {
 #endif
 
 /* 快照发送间隔（毫秒）：协议默认每秒一条，快速工装可缩短到 200 毫秒，
- * 运行中固定不变。调用方的任务/循环直接用它作为 fct_poll() 的周期；
+ * 运行中固定不变。调用方直接用它作为 fct_process() 的周期；
  * 模块内部不计时，rage 和终值可见窗口都按“帧数 × 本间隔”换算 */
 #ifndef FCT_SNAP_PERIOD_MS
 #define FCT_SNAP_PERIOD_MS          200U

@@ -10,7 +10,7 @@
 /*
  * CanIf 核心：
  * - 每个 canif_t 管理一个 CAN 控制器实例
- * - 使用者周期调用 canif_poll() 完成 RX 分发、TX 队列和 bus-off 恢复
+ * - 使用者周期调用 canif_process() 完成 RX 分发、TX 队列和 bus-off 恢复
  * - port 层只提供硬件收发、状态和恢复原语
  */
 
@@ -124,7 +124,7 @@ int canif_init(canif_t *canif, const canif_config_t *config)
  * @return >=0 本轮处理的 RX 帧数；CANIF_ERR_STATE 实例未初始化；
  *         CANIF_ERR_DRIVER port 接收错误
  */
-int canif_poll(canif_t *canif)
+int canif_process(canif_t *canif)
 {
     canif_port_frame_t frame;
     uint16_t rx_count;
@@ -724,7 +724,7 @@ static int canif_validate_config(const canif_config_t *config)
  * @brief 处理一次 Tx 队列
  *
  * @param canif CanIf 实例指针
- * @note confirm 回调在调用 canif_poll() 的上下文执行。
+ * @note confirm 回调在调用 canif_process() 的上下文执行。
  * @return 1 已处理一帧，0 队列为空或控制器忙
  */
 static int canif_tx_process(canif_t *canif)

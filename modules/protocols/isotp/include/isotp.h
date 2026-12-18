@@ -152,7 +152,7 @@ void isotp_feed(isotp_handle_t *handle, uint32_t id, uint8_t *data, uint8_t len)
  *
  * @param handle ISO-TP 句柄指针
  */
-void isotp_poll(isotp_handle_t *handle);
+void isotp_process(isotp_handle_t *handle);
 
 /**
  * @brief 使用句柄中默认 CAN ID 发送 ISO-TP 消息

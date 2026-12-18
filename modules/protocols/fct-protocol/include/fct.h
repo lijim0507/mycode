@@ -83,13 +83,13 @@ int fct_deinit(void);
  * @brief  轮询发送工位快照
  *
  * 每次调用为每个工位各发送一帧 SNAP，IDLE 状态也照常发送。模块内部不计时、
- * 不主动插帧，状态变化只在下一帧快照中体现；调用方（如 RTOS 任务）直接以
+ * 不主动插帧，状态变化只在下一帧快照中体现；调用方直接以
  * FCT_SNAP_PERIOD_MS 作为调用周期。终值年龄 rage 和终值可见窗口都按
  * “帧数 × FCT_SNAP_PERIOD_MS”换算，调用周期偏离该值时结果不再准确。
  *
  * @return 0: 成功, -1: 模块未初始化, -4: 有快照发送失败（该工位下次调用重试）
  */
-int fct_poll(void);
+int fct_process(void);
 
 /**
  * @brief  设置工位当前被测设备的 SN
@@ -151,7 +151,7 @@ int fct_logf(uint8_t station, fct_log_level_t level, const char *fmt, ...);
  *                    NG 必须非 0
  * @return 0: 成功, -1: 未初始化, -2: 工位号非法、结果与错误码矛盾,
  *         -3: 工位不在 TESTING，或本轮已产生终值
- * @note   一轮测试只产生一次终值；终值产生后由 fct_poll() 持续重复上报
+ * @note   一轮测试只产生一次终值；终值产生后由 fct_process() 持续重复上报
  *         res/code/rid/rage，直到 SN 变化或开始新一轮。
  */
 int fct_result(uint8_t station, fct_result_t result, uint16_t error_code);

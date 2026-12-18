@@ -25,7 +25,7 @@ extern "C" {
  * @brief 启动 CanIf 演示
  *
  * 初始化 CanIf 并注册 Rx/Tx PDU 表。CanIf 本身不创建任务；demo 自己创建一个
- * 5 ms 周期的 poll 任务，在任务里调用 canif_poll()：
+ * 5 ms 周期的处理任务，在任务里调用 canif_process()：
  * - port 由 demo 显式赋值为 canif_port_get_driver()
  * - 每 1 s 发送 0x180 状态帧
  * - 每 5 s 注入 0x100 广播帧和 0x200 命令帧，命令帧触发 0x201 响应

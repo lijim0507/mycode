@@ -151,7 +151,7 @@ static bool          g_round_result_sent;   /* 本轮是否已发送终值 */
 static uint32_t      g_round_case;          /* 当前场景下标 */
 static uint32_t      g_round_step;          /* 本轮已完成的动作数 */
 static uint32_t      g_now_ms;              /* 按键任务的本地毫秒节拍，仅用于消抖 */
-static bool          g_poll_error;          /* 上次 poll 是否失败，用于日志去重 */
+static bool          g_process_error;       /* 上次 process 是否失败，用于日志去重 */
 
 /****************************************************************************/
 /*                          Exported Functions                              */
@@ -188,7 +188,7 @@ int fct_demo_start(void)
         return -2;
     }
 
-    /* 快照任务按 FCT_SNAP_PERIOD_MS 调用 fct_poll()，同时逐步推进模拟测试 */
+    /* 快照任务按 FCT_SNAP_PERIOD_MS 调用 fct_process()，同时逐步推进模拟测试 */
     os_task_config_t snap_task_cfg = {
         .name = "fct_snap",
         .entry = fct_demo_snap_task,
@@ -435,7 +435,7 @@ static void fct_demo_button_task(void *param)
 /**
  * @brief  快照任务
  *
- * 按模块配置的 FCT_SNAP_PERIOD_MS（协议默认每秒一条）调用 fct_poll()，
+ * 按模块配置的 FCT_SNAP_PERIOD_MS（协议默认每秒一条）调用 fct_process()，
  * 发送节奏完全由任务周期决定。每个节拍先推进一个测试动作（开始 / 一条
  * LOG / 终值 / 结束），再发快照，保证状态变化出现在紧随其后的快照里。
  * 终值由模块保留，后续快照持续重复上报，直到 SN 变化或下一轮开始。
@@ -485,13 +485,13 @@ static void fct_demo_snap_task(void *param)
         }
 
         /* 再发快照，让动作结果体现在本帧 */
-        ret = fct_poll();
-        if (ret != 0 && !g_poll_error)
+        ret = fct_process();
+        if (ret != 0 && !g_process_error)
         {
             /* 只在失败状态变化时打日志，避免每周期刷屏 */
-            ESP_LOGE(TAG, "fct_poll failed: %d", ret);
+            ESP_LOGE(TAG, "fct_process failed: %d", ret);
         }
-        g_poll_error = (ret != 0);
+        g_process_error = (ret != 0);
     }
 }
 

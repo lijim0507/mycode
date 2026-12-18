@@ -79,7 +79,7 @@ void uds_feed_can_message(uint32_t id, const uint8_t *data, uint8_t len);
  * 检查是否有请求标志，若有则解析 SID、查 Commands_Table、
  * 调用对应 handler，并发送响应。
  */
-void uds_poll(void);
+void uds_process(void);
 
 /**
  * @brief 通过 ISO-TP 发送 UDS 响应数据
