@@ -40,8 +40,12 @@ foreach(_demo_os_src ${DEMO_OS_SRCS})
 endforeach()
 
 # OS 实现只给自己的源文件加 framework/include，避免把公共头隐式暴露给所有模块。
-set_source_files_properties(${DEMO_OS_SRCS} PROPERTIES
-    INCLUDE_DIRECTORIES "${DEMO_OS_INCLUDE_DIR}"
-)
+# ESP-IDF 的 component_get_requirements 会用脚本模式 include 本文件，该模式不支持
+# set_source_files_properties；只在真正配置构建时设置源文件属性。
+if(NOT CMAKE_SCRIPT_MODE_FILE)
+    set_source_files_properties(${DEMO_OS_SRCS} PROPERTIES
+        INCLUDE_DIRECTORIES "${DEMO_OS_INCLUDE_DIR}"
+    )
+endif()
 
 message(STATUS "demo: 运行环境=${DEMO_OS}")
