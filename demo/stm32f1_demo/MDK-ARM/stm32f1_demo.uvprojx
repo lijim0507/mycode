@@ -363,7 +363,7 @@
               <MiscControls />
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine />
-              <IncludePath>../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../Core/Inc;../app/include;../../../modules/utils/utility/include</IncludePath>
+              <IncludePath>../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../Core/Inc;../app/include;../../../framework/include;../../../platform/os/baremetal;../../../modules/utils/utility/include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -738,6 +738,46 @@
               <FileName>utilities.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../modules/utils/utility/core/utilities.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Platform/OS/baremetal</GroupName>
+          <Files>
+            <File>
+              <FileName>os_mutex.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_mutex.c</FilePath>
+            </File>
+            <File>
+              <FileName>os_sem.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_sem.c</FilePath>
+            </File>
+            <File>
+              <FileName>os_time.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_time.c</FilePath>
+            </File>
+            <File>
+              <FileName>os_critical.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_critical.c</FilePath>
+            </File>
+            <File>
+              <FileName>os_common.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/os/baremetal/os_common.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Platform/STM32F1/OS</GroupName>
+          <Files>
+            <File>
+              <FileName>os_baremetal_port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../platform/stm32/stm32f1/os/os_baremetal_port.c</FilePath>
             </File>
           </Files>
         </Group>

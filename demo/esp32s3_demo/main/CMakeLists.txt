@@ -1,4 +1,5 @@
 set(DEMO_PLATFORM "esp32")
+set(DEMO_OS "freertos")
 
 # 本 demo 使用的模块；只有列在这里的模块参与编译。
 # 按需取消注释，例如：
@@ -14,6 +15,7 @@ set(DEMO_MODULES
 )
 
 include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_modules.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../common/demo_os.cmake")
 
 # BLE 功能层：main/ble/
 # 显式列出源文件而不是 GLOB：GLOB 在配置阶段求值，
@@ -48,6 +50,7 @@ idf_component_register(
         "inmp441/inmp441_demo.c"
         "key/key_demo.c"
         ${DEMO_SRCS}
+        ${DEMO_OS_SRCS}
         ${DEMO_BLE_SRCS}
         ${DEMO_WEB_OTA_SRCS}
     INCLUDE_DIRS
