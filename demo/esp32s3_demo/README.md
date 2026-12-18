@@ -35,7 +35,7 @@ demo/esp32s3_demo/common/manifests/<模块>.cmake
 
 模块名不需要写进 **demo_modules.cmake**。作为顶层模块，模块名写在 **DEMO_MODULES**；作为依赖，模块名写在另一个模块清单的 **DEMO_MODULE_DEPENDS** 里。
 
-**DEMO_OS** 写在 **main/CMakeLists.txt**，由 **common/demo_os.cmake** 展开成 **DEMO_OS_SRCS**。ESP32 demo 固定为 **freertos**，实现位于 **platform/os/freertos/**；OS 实现源文件由该脚本单独加上 **framework/include** 路径。模块代码使用 **os_*** 接口时，仍需在自己的清单中把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
+**DEMO_OS** 写在 **main/CMakeLists.txt**，由 **common/demo_os.cmake** 展开成 **DEMO_OS_SRCS**。ESP32 demo 固定为 **freertos**，实现位于 **platform/os/freertos/**；OS 实现源文件由该脚本单独加上 **framework/include** 路径。demo main 应用层通过 **target_include_directories** 加入 **framework/include**，使用 **os_task**、**os_time**、**os_mutex** 等接口；模块代码使用 **os_*** 接口时，仍需在自己的清单中把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
 
 ---
 
@@ -66,9 +66,13 @@ idf_component_register(
     PRIV_REQUIRES
         driver
         esp_timer
+        freertos
 )
 
-target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
+target_include_directories(${COMPONENT_LIB} PRIVATE
+    ${DEMO_INC_DIRS}
+    "${DEMO_FRAMEWORK_ROOT}/include"
+)
 ```
 
 然后在 **main.c** 里：
@@ -163,7 +167,7 @@ set(DEMO_MODULE_DEPENDS "")
 - **DEMO_MODULE_INCLUDES**：这个模块需要哪些头文件目录。**include/** 放公共头 **w25q80.h**，**port/** 放 **w25q80_port.h**，因为 **w25q80.c** 会包含它。
 - **DEMO_MODULE_DEPENDS**：这个模块依赖仓库内哪些其他模块。**w25q80** 不依赖其他仓库模块，所以为空。
 
-模块文件用 **${DEMO_MODULE_ROOT}** 拼绝对路径，平台实现用 **${DEMO_PLATFORM_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。依赖 **framework/include/** 共享接口头或 OS 接口的模块，把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
+模块文件用 **${DEMO_MODULE_ROOT}** 拼绝对路径，平台实现用 **${DEMO_PLATFORM_ROOT}** 拼绝对路径。不要写 **../../modules/...** 这种相对路径，换 demo 或换构建目录时容易出错。demo 应用层在 **target_include_directories** 中加入 **${DEMO_FRAMEWORK_ROOT}/include**；依赖 **framework/include/** 共享接口头或 OS 接口的模块，把 **${DEMO_FRAMEWORK_ROOT}/include** 加入 **DEMO_MODULE_INCLUDES**。
 
 ### 3.2 修改 main/CMakeLists.txt
 
@@ -187,9 +191,13 @@ idf_component_register(
         "."
     PRIV_REQUIRES
         driver
+        freertos
 )
 
-target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
+target_include_directories(${COMPONENT_LIB} PRIVATE
+    ${DEMO_INC_DIRS}
+    "${DEMO_FRAMEWORK_ROOT}/include"
+)
 ```
 
 顺序不能反：
@@ -219,7 +227,7 @@ target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
 #include "freertos/task.h"
 ```
 
-所以 **PRIV_REQUIRES** 至少要有 **driver**。如果编译找不到 **esp_rom_sys.h**，补 **esp_rom**；找不到 FreeRTOS 头文件，补 **freertos**。
+所以 **PRIV_REQUIRES** 至少要有 **driver** 和 **freertos**（OS 适配层也依赖 FreeRTOS 头文件）。如果编译找不到 **esp_rom_sys.h**，补 **esp_rom**。
 
 ### 3.4 覆盖硬件宏
 
@@ -471,7 +479,7 @@ demo/esp32s3_demo/CMakeLists.txt
                     └─ include(../common/demo_modules.cmake)
                           └─ include(manifests/<module>.cmake)
                     └─ idf_component_register(SRCS main.c ${DEMO_SRCS})
-                    └─ target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS})
+                    └─ target_include_directories(${COMPONENT_LIB} PRIVATE ${DEMO_INC_DIRS} "${DEMO_FRAMEWORK_ROOT}/include")
         └─ 生成组件库 libmain.a / libdriver.a / ...
         └─ 最终链接 esp32s3_demo.elf
 ```
@@ -560,4 +568,4 @@ set(DEMO_MODULE_DEPENDS "")
 
 ## 11. 一句话总结
 
-**demo_modules.cmake** 是通用展开器，不要往里面加模块名；模块名写在 **main/CMakeLists.txt** 的 **DEMO_MODULES**，模块文件、头文件、仓库内依赖写在 **demo/esp32s3_demo/common/manifests/<模块>.cmake**。运行环境由 **DEMO_OS** 选择并交给 **common/demo_os.cmake** 展开。真正把源码交给 ESP-IDF 的是 **idf_component_register(SRCS ... ${DEMO_SRCS} ${DEMO_OS_SRCS})**，真正让头文件可见的是 **target_include_directories(... ${DEMO_INC_DIRS})**。
+**demo_modules.cmake** 是通用展开器，不要往里面加模块名；模块名写在 **main/CMakeLists.txt** 的 **DEMO_MODULES**，模块文件、头文件、仓库内依赖写在 **demo/esp32s3_demo/common/manifests/<模块>.cmake**。运行环境由 **DEMO_OS** 选择并交给 **common/demo_os.cmake** 展开。真正把源码交给 ESP-IDF 的是 **idf_component_register(SRCS ... ${DEMO_SRCS} ${DEMO_OS_SRCS})**，真正让头文件可见的是 **target_include_directories(... ${DEMO_INC_DIRS} "${DEMO_FRAMEWORK_ROOT}/include")**。

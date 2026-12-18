@@ -59,15 +59,17 @@ Platform/OS/baremetal
   ├── ../../../platform/os/baremetal/os_sem.c
   ├── ../../../platform/os/baremetal/os_time.c
   ├── ../../../platform/os/baremetal/os_critical.c
-  └── ../../../platform/os/baremetal/os_common.c
+  ├── ../../../platform/os/baremetal/os_common.c
+  └── ../../../platform/os/baremetal/os_task.c
 
 Platform/STM32F1/OS
   └── ../../../platform/mcu/stm32/stm32f1/os/os_baremetal_port.c
 ```
 
 其中 `platform/os/baremetal` 是通用裸机实现，`platform/mcu/stm32/stm32f1/os/os_baremetal_port.c`
-提供 HAL 毫秒时基和 PRIMASK 临界区后端。当前 demo 的模块仍只有 `utility`，OS 适配源文件已
-加入 Keil 工程，供后续模块使用 `os_*` 接口。
+提供 HAL 毫秒时基和 PRIMASK 临界区后端。裸机没有任务调度，`os_task_create()` 和
+`os_task_delete_current()` 返回 `EF_ERR_NOT_SUPPORT`；其他模块仍由主循环调用。当前 demo
+的模块仍只有 `utility`，OS 适配源文件已加入 Keil 工程，供后续模块使用 `os_*` 接口。
 
 Include Paths 当前包含：
 

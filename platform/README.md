@@ -18,20 +18,24 @@
 
 OS 适配已提供两套实现：
 
-- `os/freertos/`：`os_mutex`、`os_sem`、`os_time`、`os_critical`、`os_common` 的 FreeRTOS
-  实现，已接入 ESP32 demo。要求 `configUSE_MUTEXES = 1`、
-  `configUSE_COUNTING_SEMAPHORES = 1`、`configSUPPORT_DYNAMIC_ALLOCATION = 1`，mutex 和
+- `os/freertos/`：`os_task`、`os_mutex`、`os_sem`、`os_time`、`os_critical`、`os_common`
+  的 FreeRTOS 实现，已接入 ESP32 demo。要求 `configUSE_MUTEXES = 1`、
+  `configUSE_COUNTING_SEMAPHORES = 1`、`configSUPPORT_DYNAMIC_ALLOCATION = 1`，互斥锁和
   信号量通过 create/delete 管理内核对象。ESP-IDF 构建时，ISR 入口放在 IRAM。
-- `os/baremetal/`：`os_mutex`、`os_sem`、`os_time`、`os_critical`、`os_common` 的裸机
-  实现，已接入 STM32F1 demo。mutex 在没有任务并发的场景下退化为状态
-  检查；信号量使用静态池（默认 8 个，可由 `OS_BAREMETAL_SEM_POOL_SIZE` 覆盖）；时间与
-  临界区通过 `os_baremetal_port_*` 平台后端提供。当前 STM32F1 后端位于
+- `os/baremetal/`：`os_task`、`os_mutex`、`os_sem`、`os_time`、`os_critical`、`os_common`
+  的裸机实现，已接入 STM32F1 demo。mutex 在没有任务并发的场景下退化为状态检查；信号量
+  使用静态池（默认 8 个，可由 `OS_BAREMETAL_SEM_POOL_SIZE` 覆盖）；时间与临界区通过
+  `os_baremetal_port_*` 平台后端提供。裸机没有任务调度，`os_task_create()` 和
+  `os_task_delete_current()` 返回 `EF_ERR_NOT_SUPPORT`。当前 STM32F1 后端位于
   `platform/mcu/stm32/stm32f1/os/os_baremetal_port.c`，使用 `HAL_GetTick()` 和 PRIMASK。
 
 OS 接口的 ISR 语义：`os_sem_give_from_isr()` 只通过输出参数报告是否唤醒了更高优先级任务，
 不在内部切换；调用方应在 ISR 退出时调用 `os_yield_from_isr()`，或在平台 ISR 回调中把该标志
 返回给驱动。ESP32 的 `canif`（锁、时间）、`imu`（锁、延时）、`ws2812`（ISR 信号量）port
 已迁移到 OS 接口；`canif` 的 TWAI tick 超时换算仍属于平台驱动细节。
+
+ESP32 demo 的应用层任务创建、任务延时和 BLE 日志互斥锁也使用 `os_task`、`os_time`、
+`os_mutex` 接口；BLE、WiFi、OTA、NVS 等 ESP-IDF 专属功能仍直接调用 ESP-IDF。
 
 说明：
 

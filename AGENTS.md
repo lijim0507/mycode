@@ -48,7 +48,9 @@
   `platform/os/` 存放 OS 适配；模块 `port/` 只保留接口头和 getter 声明；当前 STM32F1 demo
   仍只接入 `utility`。`framework/include/` 还包含 `ef_error.h` 和 `os/` 下的 OS 抽象接口；
   FreeRTOS 实现已在 `platform/os/freertos/` 并接入 ESP32 demo，baremetal 实现已在
-  `platform/os/baremetal/` 并接入 STM32F1 demo。
+  `platform/os/baremetal/` 并接入 STM32F1 demo。ESP32 demo 应用层的任务创建、延时和 BLE
+  日志互斥锁也通过框架 `os_task`、`os_time`、`os_mutex` 接口，ESP-IDF 专属功能仍直接使用
+  ESP-IDF API。
 - **`reference/` 是只读参考资料。** 不要修改、迁移或把它们接入构建，除非用户明确要求。
 - **`docs/superpowers/` 是历史资料。** 其中的方案可能已被后续提交推翻，不能直接当作当前
   架构规范。
@@ -96,7 +98,8 @@
   或模块定义的句柄。共享状态必须在公共头写清线程模型、生命周期和并发约束。
 - 模块默认不创建任务。需要周期推进的模块提供 `poll`、`process`、`scan` 等非阻塞入口，由
   应用在主循环或自己的 RTOS 任务中调用。初始化只建立状态和硬件，不在模块内部偷偷起任务，
-  除非公共 API 明确说明。
+  除非公共 API 明确说明。应用层创建任务使用 `framework/include/os/os_task.h` 的
+  `os_task_create()`；模块不得调用该接口。
 - 回调可能来自配置表（如 key）或独立注册函数（如 ISO-TP 接收回调），以模块公共头为准。
   回调运行上下文必须写在公共头中；回调内不阻塞、不长时间占用中断上下文。
 - 当前 CAN 组合关系：UDS/ISO-TP 这条链路以 `canif` 作为 CAN 控制器入口；ISO-TP 通过发送
@@ -169,8 +172,9 @@ STM32F1 demo（需要 Keil）：
 - 路径优先用 `${DEMO_MODULE_ROOT}` 拼模块路径，用 `${DEMO_PLATFORM_ROOT}` 拼平台实现路径，
   共享接口头或 OS 接口用 `${DEMO_FRAMEWORK_ROOT}`。运行环境由 `DEMO_OS` 和
   `common/demo_os.cmake` 选择，OS 实现不写成模块清单；模块使用 `os_*` 时在
-  `DEMO_MODULE_INCLUDES` 中加入 `${DEMO_FRAMEWORK_ROOT}/include`。模块清单完整列出自己的
-  源文件，不要依赖 glob。
+  `DEMO_MODULE_INCLUDES` 中加入 `${DEMO_FRAMEWORK_ROOT}/include`，demo main 应用层使用
+  `os_*` 时由 main 组件在 `target_include_directories` 中加入 `${DEMO_FRAMEWORK_ROOT}/include`。
+  模块清单完整列出自己的源文件，不要依赖 glob。
 - `examples/` 下的移植模板不是模块，也不参与构建；不要把它们加入 `DEMO_MODULE_FILES`。
 - BLE 和 Web OTA 是 demo 功能层，源文件在 `main/CMakeLists.txt` 中显式维护；不要把它们
   改造成模块清单，除非用户明确要求重构。

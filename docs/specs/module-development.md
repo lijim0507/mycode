@@ -609,7 +609,9 @@ void ModemTask(void *argument)
 - 任务创建和销毁方式。
 - 资源占用。
 
-任务创建权原则上属于 Application 或系统集成层。
+任务创建权原则上属于 Application 或系统集成层。应用层需要创建任务时，可通过
+`framework/include/os/os_task.h` 的 `os_task_create()` 使用项目选择的 OS 实现；模块自身仍然
+不创建任务。
 
 ### 9.3 ISR 约束
 

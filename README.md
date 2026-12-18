@@ -14,6 +14,7 @@ STM32 port。共享总线接口头集中在 `framework/include/`，可复用模�
   接口头和 getter 声明。
   FreeRTOS OS 实现在 `platform/os/freertos/`，已接入 ESP32 demo；baremetal 实现已在
   `platform/os/baremetal/`，ST 平台后端在 `platform/mcu/stm32/stm32f1/os/` 并接入 STM32F1 demo。
+  ESP32 demo 应用层的任务创建、延时和 BLE 日志互斥锁也通过 `os_task`、`os_time`、`os_mutex` 接口。
 - `modules/` 按 `drivers/`、`protocols/`、`services/`、`components/`、`utils/` 分类，
   模块完成度不同；`mqtt`、`uart` 仍是未完成代码。
 - `examples/` 存放 port 移植模板、BQ40Z80 集成示例和 service-table 参考代码，它们不是模块。
@@ -32,7 +33,7 @@ STM32 port。共享总线接口头集中在 `framework/include/`，可复用模�
 framework/
   include/
     ef_error.h           框架统一错误码
-    os/                  OS 抽象接口（mutex/sem/time/critical 等）
+    os/                  OS 抽象接口（task/mutex/sem/time/critical 等）
     *_port.h             共享总线接口头（SPI/I2C/UART/CAN）
 modules/                 可复用软件模块
   drivers/
@@ -177,7 +178,8 @@ ESP32 demo 不使用“每个模块自带 CMakeLists”的方式，而是：
 
 ESP32 demo 的运行环境在 `main/CMakeLists.txt` 中由 `DEMO_OS` 选择，并由
 `common/demo_os.cmake` 展开为 `DEMO_OS_SRCS`；当前为 `freertos`，实现位于
-`platform/os/freertos/`。OS 实现源文件由该脚本单独加上 `framework/include` 路径。
+`platform/os/freertos/`。OS 实现源文件由该脚本单独加上 `framework/include` 路径；demo main
+应用层使用 OS 接口时，由 main 组件在 `target_include_directories` 中加入 `framework/include`。
 
 `DEMO_MODULES` 和清单文件名仍使用模块短名，目录分类只体现在清单内的绝对路径中。
 只有列进 `DEMO_MODULES`（或其 `DEMO_MODULE_DEPENDS`）的模块才会被编译。ESP-IDF 组件依赖
